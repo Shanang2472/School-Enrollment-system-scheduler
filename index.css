@@ -1,0 +1,161 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   Animation Utilities
+   ============================================================ */
+@layer utilities {
+  .animate-in { animation-duration: 0.3s; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  .fade-in              { animation-name: fadeIn; }
+  .slide-in-from-top    { animation-name: slideInFromTop; }
+  .slide-in-from-top-2  { animation-name: slideInFromTop2; }
+  .slide-in-from-bottom-4 { animation-name: slideInFromBottom4; }
+  .zoom-in-95 { animation-name: zoomIn95; }
+  .zoom-in-98 { animation-name: zoomIn98; }
+  .duration-200  { animation-duration: 0.2s; }
+  .duration-300  { animation-duration: 0.3s; }
+  .duration-500  { animation-duration: 0.5s; }
+  .duration-700  { animation-duration: 0.7s; }
+  .duration-1000 { animation-duration: 1s; }
+}
+
+@keyframes fadeIn            { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideInFromTop    { from { transform: translateY(-12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes slideInFromTop2   { from { transform: translateY(-8px);  opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes slideInFromBottom4{ from { transform: translateY(16px);  opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes zoomIn95          { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes zoomIn98          { from { transform: scale(0.98); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* ============================================================
+   Global Base Styles
+   ============================================================ */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background-color: #f9fafb;
+    color: #111827;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar        { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track  { background: transparent; }
+  ::-webkit-scrollbar-thumb  { background-color: #e5e7eb; border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: #d1d5db; }
+}
+
+/* ============================================================
+   Page-level Reusable Components
+   ============================================================ */
+@layer components {
+
+  /* ── Toolbar row (filters + action buttons) ── */
+  .page-toolbar {
+    @apply flex flex-col xl:flex-row xl:items-center justify-between gap-4
+           bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 no-print;
+  }
+
+  /* ── Filter group (search + selects) ── */
+  .filter-group {
+    @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1;
+  }
+
+  /* ── Action button row ── */
+  .action-group {
+    @apply flex flex-wrap items-center gap-2 flex-shrink-0;
+  }
+
+  /* ── Standard input / select ── */
+  .form-input {
+    @apply w-full bg-gray-50 border border-gray-100 rounded-xl px-3 py-2.5
+           text-sm font-semibold text-gray-800 outline-none
+           focus:ring-2 focus:ring-blue-500 focus:border-blue-400 transition-all;
+  }
+
+  /* ── Standard card ── */
+  .card {
+    @apply bg-white rounded-2xl border border-gray-100 shadow-sm;
+  }
+  .card-lg {
+    @apply bg-white rounded-3xl border border-gray-100 shadow-sm;
+  }
+
+  /* ── Table wrapper (horizontal scroll on small screens) ── */
+  .table-wrap {
+    @apply overflow-x-auto rounded-2xl border border-gray-100 shadow-sm bg-white;
+  }
+
+  /* ── Standard data table ── */
+  .data-table {
+    @apply w-full text-left text-sm min-w-[640px];
+  }
+  .data-table thead tr {
+    @apply bg-gray-50 border-b border-gray-100;
+  }
+  .data-table thead th {
+    @apply px-4 py-3 text-[10px] font-black text-gray-400 uppercase tracking-wider whitespace-nowrap;
+  }
+  .data-table tbody tr {
+    @apply border-b border-gray-50 hover:bg-gray-50/80 transition-colors;
+  }
+  .data-table tbody tr:last-child { @apply border-0; }
+  .data-table tbody td {
+    @apply px-4 py-3 text-sm text-gray-700;
+  }
+
+  /* ── Stat card ── */
+  .stat-card {
+    @apply bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4;
+  }
+  .stat-icon {
+    @apply w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0;
+  }
+
+  /* ── Section heading inside page (used where pages still have internal headings) ── */
+  .section-heading {
+    @apply text-base font-black text-gray-800 tracking-tight;
+  }
+
+  /* ── Badge variants ── */
+  .badge-blue    { @apply inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-100; }
+  .badge-green   { @apply inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-100; }
+  .badge-amber   { @apply inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-100; }
+  .badge-red     { @apply inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-red-50 text-red-700 border border-red-100; }
+  .badge-gray    { @apply inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-gray-100 text-gray-600 border border-gray-200; }
+
+  /* ── Btn variants ── */
+  .btn           { @apply inline-flex items-center gap-2 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all active:scale-95 focus:outline-none; }
+  .btn-primary   { @apply btn bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/20; }
+  .btn-success   { @apply btn bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-500/20; }
+  .btn-danger    { @apply btn bg-red-500 text-white hover:bg-red-600 shadow-md shadow-red-500/20; }
+  .btn-ghost     { @apply btn bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 shadow-sm; }
+  .btn-dark      { @apply btn bg-gray-900 text-white hover:bg-black shadow-md; }
+
+  /* ── Modal backdrop ── */
+  .modal-backdrop {
+    @apply fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50;
+  }
+  .modal-card {
+    @apply bg-white rounded-3xl shadow-2xl w-full overflow-y-auto max-h-[92vh]
+           animate-in zoom-in-95 duration-300 p-6 sm:p-8;
+  }
+}
+
+/* ============================================================
+   Print overrides
+   ============================================================ */
+@media print {
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  body { background: white; margin: 0; padding: 0; }
+  @page { margin: 0.5in; size: landscape; }
+  table { border-collapse: collapse !important; page-break-inside: auto; width: 100% !important; }
+  tr { page-break-inside: avoid; page-break-after: auto; }
+  th, td { border: 1px solid black !important; color: black !important; padding: 4px !important; }
+  .overflow-x-auto, .overflow-y-auto { overflow: visible !important; }
+  .table-wrap { overflow: visible !important; border: none !important; box-shadow: none !important; }
+}
