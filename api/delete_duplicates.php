@@ -10,6 +10,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
 }
 
 require_once 'db.php';
+require_once 'auth_helper.php';
+
+requireApiUser(['ADMIN']);
 
 $method = $_SERVER['REQUEST_METHOD'];
 
@@ -75,6 +78,7 @@ function deleteDuplicateSections() {
 
         $pdo->commit();
 
+        logAuditEvent('DELETE_DUPLICATES', 'SECTION', null, ['count' => $totalDeleted]);
         echo json_encode([
             'success' => true,
             'message' => "Deleted $totalDeleted duplicate sections",

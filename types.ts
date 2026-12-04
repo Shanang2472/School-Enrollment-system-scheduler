@@ -82,8 +82,25 @@ export interface Student {
   id: string;
   lrn: string;
   firstName: string;
+  middleName?: string | null;
   lastName: string;
+  nameExtension?: string | null;
   gender: 'Male' | 'Female';
+  dateOfBirth?: string | null;
+  placeOfBirth?: string | null;
+  citizenship?: string | null;
+  motherTongue?: string | null;
+  ipGroup?: string | null;
+  religion?: string | null;
+  address?: string | null;
+  addressStreet?: string | null;
+  addressBarangay?: string | null;
+  addressCity?: string | null;
+  addressProvince?: string | null;
+  contactNumber?: string | null;
+  email?: string | null;
+  previousSchool?: string | null;
+  previousGrade?: string | null;
   gradeLevel: GradeLevel | string;
   schoolYear: string;
   sectionId: string | null;
@@ -95,14 +112,152 @@ export interface Student {
   kinderStandardScore?: number | null;
   kinderInterpretation?: string | null;
   kinderAppraisal?: string | null;
-  enrollmentStatus?: 'DRAFT' | 'ENROLLED';
+  enrollmentStatus?: 'DRAFT' | 'ENROLLED' | 'WITHDRAWN';
   importBatch?: string | null;
+  sf1Remarks?: string | null;
 }
+
+export interface StudentFamily {
+  studentId: string;
+  fatherName?: string | null;
+  fatherContact?: string | null;
+  motherName?: string | null;
+  motherContact?: string | null;
+  guardianName?: string | null;
+  guardianRelationship?: string | null;
+  guardianContact?: string | null;
+  guardianAddress?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactNumber?: string | null;
+  emergencyRelationship?: string | null;
+}
+
+export const SF1_INDICATORS = [
+  { code: 'T/O', label: 'Transferred Out', requiredInfo: 'Name of Public (P) / Private (PR) School & Effectivity Date' },
+  { code: 'T/I', label: 'Transferred IN', requiredInfo: 'Name of Public (P) / Private (PR) School & Effectivity Date' },
+  { code: 'DRP', label: 'Dropped', requiredInfo: 'Reason and Effectivity Date' },
+  { code: 'LE',  label: 'Late Enrollment', requiredInfo: 'Reason (Enrollment beyond 1st Friday of June)' },
+  { code: 'CCT', label: 'CCT Recipient', requiredInfo: 'CCT Control/reference number & Effectivity Date' },
+  { code: 'B/A', label: 'Balik-Aral', requiredInfo: 'Name of school last attended & Year' },
+  { code: 'LWD', label: 'Learner With Disability', requiredInfo: 'Specify' },
+  { code: 'ACL', label: 'Accelerated', requiredInfo: 'Specify Level & Effectivity Data' },
+] as const;
+
+export const computeAgeAsOfFirstFridayJune = (dobStr?: string | null, schoolYear?: string): number | '' => {
+  if (!dobStr) return '';
+  const dob = new Date(dobStr);
+  if (Number.isNaN(dob.getTime())) return '';
+  const startYearMatch = String(schoolYear || '').match(/^(\d{4})/);
+  const refYear = startYearMatch ? parseInt(startYearMatch[1], 10) : new Date().getFullYear();
+  // Find 1st Friday of June in refYear (month index 5 = June)
+  const june1 = new Date(refYear, 5, 1);
+  const dayOfWeek = june1.getDay(); // 0=Sun..5=Fri..6=Sat
+  const daysUntilFriday = (5 - dayOfWeek + 7) % 7;
+  const firstFriday = new Date(refYear, 5, 1 + daysUntilFriday);
+
+  let age = firstFriday.getFullYear() - dob.getFullYear();
+  const mDiff = firstFriday.getMonth() - dob.getMonth();
+  if (mDiff < 0 || (mDiff === 0 && firstFriday.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age >= 0 ? age : '';
+};
+
+export type SF2AttendanceCode = '' | 'A' | 'TL' | 'TC';
+
+export interface SF2SchoolDay {
+  date: string;     // YYYY-MM-DD (or slot key when imported)
+  label: string;    // Day number e.g. "03"
+  dayShort: string; // M | T | W | TH | F | S
+}
+
+export interface SF2AttendanceRecord {
+  id?: string;
+  schoolYear: string;
+  sectionId: string;
+  monthKey: string; // YYYY-MM
+  studentId: string;
+  dailyCodes: Record<string, SF2AttendanceCode>;
+  remarks?: string | null;
+}
+
+export interface SF2MonthConfig {
+  schoolYear: string;
+  sectionId: string;
+  monthKey: string;
+  schoolDays: SF2SchoolDay[];
+  overrides?: Record<string, string>;
+}
+
+export const SF2_DROPOUT_REASONS = [
+  { group: 'a. Domestic-Related Factors', code: 'a.1', label: 'Had to take care of siblings' },
+  { group: 'a. Domestic-Related Factors', code: 'a.2', label: 'Early marriage/pregnancy' },
+  { group: 'a. Domestic-Related Factors', code: 'a.3', label: "Parents' attitude toward schooling" },
+  { group: 'a. Domestic-Related Factors', code: 'a.4', label: 'Family problems' },
+  { group: 'b. Individual-Related Factors', code: 'b.1', label: 'Illness' },
+  { group: 'b. Individual-Related Factors', code: 'b.2', label: 'Overage' },
+  { group: 'b. Individual-Related Factors', code: 'b.3', label: 'Death' },
+  { group: 'b. Individual-Related Factors', code: 'b.4', label: 'Drug Abuse' },
+  { group: 'b. Individual-Related Factors', code: 'b.5', label: 'Poor academic performance' },
+  { group: 'b. Individual-Related Factors', code: 'b.6', label: 'Lack of interest/Distractions' },
+  { group: 'b. Individual-Related Factors', code: 'b.7', label: 'Hunger/Malnutrition' },
+  { group: 'c. School-Related Factors', code: 'c.1', label: 'Teacher Factor' },
+  { group: 'c. School-Related Factors', code: 'c.2', label: 'Physical condition of classroom' },
+  { group: 'c. School-Related Factors', code: 'c.3', label: 'Peer influence' },
+  { group: 'd. Geographic/Environmental', code: 'd.1', label: 'Distance between home and school' },
+  { group: 'd. Geographic/Environmental', code: 'd.2', label: 'Armed conflict (incl. Tribal wars & clanfeuds)' },
+  { group: 'd. Geographic/Environmental', code: 'd.3', label: 'Calamities/Disasters' },
+  { group: 'e. Financial-Related', code: 'e.1', label: 'Child labor, work' },
+  { group: 'f. Others', code: 'f', label: 'Others (specify)' },
+] as const;
+
+export const getDefaultSF2SchoolDays = (monthKey: string): SF2SchoolDay[] => {
+  const m = monthKey.match(/^(\d{4})-(\d{2})$/);
+  const now = new Date();
+  const year = m ? parseInt(m[1], 10) : now.getFullYear();
+  const monthIdx = m ? parseInt(m[2], 10) - 1 : now.getMonth();
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const dayShorts = ['SU', 'M', 'T', 'W', 'TH', 'F', 'S'];
+  const result: SF2SchoolDay[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(year, monthIdx, d);
+    const dow = dt.getDay();
+    if (dow >= 1 && dow <= 5) {
+      const dd = String(d).padStart(2, '0');
+      const mm = String(monthIdx + 1).padStart(2, '0');
+      result.push({
+        date: `${year}-${mm}-${dd}`,
+        label: dd,
+        dayShort: dayShorts[dow],
+      });
+    }
+  }
+  return result.slice(0, 25);
+};
+
+export const countMaxConsecutiveAbsences = (
+  dailyCodes: Record<string, SF2AttendanceCode> | undefined,
+  schoolDays: SF2SchoolDay[]
+): number => {
+  if (!dailyCodes || schoolDays.length === 0) return 0;
+  let maxStreak = 0;
+  let streak = 0;
+  for (const day of schoolDays) {
+    if (dailyCodes[day.date] === 'A') {
+      streak++;
+      if (streak > maxStreak) maxStreak = streak;
+    } else {
+      streak = 0;
+    }
+  }
+  return maxStreak;
+};
 
 export interface Schedule {
   id: string;
   sectionId: string;
   subject: string;
+  subjectId?: string | null;
   teacherId: string;
   schoolYear: string;
   startTime: string; // e.g., "07:30"
@@ -122,6 +277,61 @@ export interface ImportLog {
 export interface Subject {
   name: string;
   code: string;
+}
+
+export interface AcademicSubject {
+  id: string;
+  name: string;
+  code: string;
+  gradeLevel: string;
+  learningArea?: string | null;
+  description?: string | null;
+  isActive: boolean | number;
+}
+
+export interface Curriculum {
+  id: string;
+  name: string;
+  schoolYear: string;
+  version: string;
+  status: 'DRAFT' | 'ACTIVE';
+}
+
+export interface CurriculumSubject {
+  id: string;
+  curriculumId: string;
+  subjectId: string;
+  gradeLevel: string;
+  weeklyHours: number | null;
+  isRequired: boolean | number;
+  sortOrder: number;
+  subjectName: string;
+  subjectCode: string;
+  learningArea?: string | null;
+}
+
+export interface TeachingAssignment {
+  id: string;
+  teacherId: string;
+  subjectId: string;
+  sectionId: string;
+  schoolYear: string;
+  weeklyHours: number;
+  isActive: boolean | number;
+  teacherName: string;
+  subjectName: string;
+  subjectCode: string;
+  sectionName: string;
+  gradeLevel: string;
+  room?: string | null;
+}
+
+export interface SchoolRoom {
+  id: string;
+  name: string;
+  building?: string | null;
+  capacity?: number | null;
+  isActive: boolean | number;
 }
 
 // DepEd K-12 Subject Curriculum

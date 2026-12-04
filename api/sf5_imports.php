@@ -4,12 +4,18 @@ header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    exit(0);
+}
+
 require_once 'db.php';
+require_once 'auth_helper.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
-
-if ($method === 'OPTIONS') {
-    exit(0);
+if ($method === 'GET') {
+    requireApiUser(['ADMIN', 'ADVISER', 'PRINCIPAL']);
+} else {
+    requireApiUser(['ADMIN', 'PRINCIPAL']);
 }
 
 try {
@@ -46,6 +52,7 @@ try {
                     $item['data']
                 ]);
             }
+            logAuditEvent('BATCH_CREATE', 'SF5_IMPORT', null, ['count' => count($data)]);
             echo json_encode(['message' => 'Batch imports saved successfully']);
         } else {
             $stmt = $pdo->prepare("INSERT INTO sf5_imports (filename, gradeLevel, section, schoolYear, data) VALUES (?, ?, ?, ?, ?)");
@@ -56,6 +63,7 @@ try {
                 $data['schoolYear'],
                 $data['data']
             ]);
+            logAuditEvent('CREATE', 'SF5_IMPORT', (string)$pdo->lastInsertId());
             echo json_encode(['id' => $pdo->lastInsertId(), 'message' => 'Import saved successfully']);
         }
     }
@@ -63,6 +71,7 @@ try {
         if (isset($_GET['id'])) {
             $stmt = $pdo->prepare("DELETE FROM sf5_imports WHERE id = ?");
             $stmt->execute([$_GET['id']]);
+            logAuditEvent('DELETE', 'SF5_IMPORT', $_GET['id']);
             echo json_encode(['message' => 'Import deleted successfully']);
         }
     }
@@ -114,6 +123,7 @@ try {
             $data['data'],
             $data['id']
         ]);
+        logAuditEvent('UPDATE', 'SF5_IMPORT', (string)$data['id']);
         echo json_encode(['message' => 'Import updated successfully']);
     }
 } catch (PDOException $e) {

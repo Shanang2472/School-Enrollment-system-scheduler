@@ -9,8 +9,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once 'db.php';
+require_once 'auth_helper.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+if ($method === 'GET') {
+    requireApiUser(['ADMIN', 'ADVISER', 'PRINCIPAL']);
+} else {
+    requireApiUser(['ADMIN']);
+}
 
 try {
     switch ($method) {
@@ -103,6 +109,7 @@ try {
 
                     $stmt->execute([$id, $settingKey, $filePath, $description]);
 
+                    logAuditEvent('UPLOAD_LOGO', 'SETTING', $settingKey, ['file_path' => $filePath]);
                     echo json_encode([
                         'success' => true,
                         'message' => 'Logo uploaded and setting saved successfully',
@@ -139,6 +146,7 @@ try {
 
             $stmt->execute([$id, $data['setting_key'], $data['setting_value'], $description]);
 
+            logAuditEvent('SAVE', 'SETTING', $data['setting_key']);
             echo json_encode([
                 'success' => true,
                 'message' => 'Setting saved successfully',
@@ -165,6 +173,7 @@ try {
             $stmt->execute([$data['setting_value'], $data['id']]);
 
             if ($stmt->rowCount() > 0) {
+                logAuditEvent('UPDATE', 'SETTING', $data['id']);
                 echo json_encode(['success' => true, 'message' => 'Setting updated successfully']);
             } else {
                 http_response_code(404);
@@ -184,6 +193,7 @@ try {
             $stmt->execute([$_GET['id']]);
 
             if ($stmt->rowCount() > 0) {
+                logAuditEvent('DELETE', 'SETTING', $_GET['id']);
                 echo json_encode(['success' => true, 'message' => 'Setting deleted successfully']);
             } else {
                 http_response_code(404);

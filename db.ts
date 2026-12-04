@@ -7,11 +7,15 @@ import { Teacher, Student, Section, Schedule, GradeLevel, Shift, AppointmentStat
 const API_BASE = '/api';
 
 async function apiRequest(endpoint: string, options: RequestInit = {}): Promise<any> {
+  const isFormData = options.body instanceof FormData;
   const response = await fetch(`${API_BASE}${endpoint}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
+    credentials: 'same-origin',
+    headers: isFormData
+      ? options.headers
+      : {
+          'Content-Type': 'application/json',
+          ...options.headers,
+        },
     ...options,
   });
 
@@ -35,6 +39,126 @@ async function apiRequest(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const db = {
+  login: async (username: string, password: string): Promise<any> => {
+    return apiRequest('/auth.php', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+  },
+
+  getSession: async (): Promise<any> => {
+    return apiRequest('/auth.php');
+  },
+
+  logout: async (): Promise<void> => {
+    await apiRequest('/auth.php', {
+      method: 'DELETE',
+    });
+  },
+
+  getBranding: async (): Promise<any[]> => {
+    const response = await apiRequest('/auth.php?action=branding');
+    return response.settings || [];
+  },
+
+  getAcademicData: async (schoolYear: string, gradeLevel?: string): Promise<any> => {
+    const params = new URLSearchParams({ schoolYear });
+    if (gradeLevel) params.set('gradeLevel', gradeLevel);
+    return apiRequest(`/academic.php?${params.toString()}`);
+  },
+
+  saveAcademicRecord: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/academic.php', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAcademicRecord: async (action: string, id: string): Promise<any> => {
+    return apiRequest(`/academic.php?action=${encodeURIComponent(action)}&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getStudentServices: async (studentId: string): Promise<any> => {
+    return apiRequest(`/student_services.php?studentId=${encodeURIComponent(studentId)}`);
+  },
+
+  getEnrollmentApplications: async (schoolYear?: string): Promise<any[]> => {
+    const query = schoolYear ? `&schoolYear=${encodeURIComponent(schoolYear)}` : '';
+    return apiRequest(`/student_services.php?action=applications${query}`);
+  },
+
+  getEnrollmentRequirements: async (): Promise<any[]> => {
+    return apiRequest('/student_services.php?action=requirements');
+  },
+
+  saveStudentFamily: async (payload: any): Promise<any> => {
+    return apiRequest('/student_services.php?action=family', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'family', ...payload }),
+    });
+  },
+
+  getStudentFamilies: async (schoolYear?: string): Promise<any[]> => {
+    try {
+      const query = schoolYear ? `&schoolYear=${encodeURIComponent(schoolYear)}` : '';
+      return await apiRequest(`/student_services.php?action=families${query}`);
+    } catch (error) {
+      console.error('Failed to fetch student families:', error);
+      return [];
+    }
+  },
+
+  saveStudentFamiliesBatch: async (items: any[]): Promise<any> => {
+    if (items.length === 0) return { success: true, count: 0 };
+    return apiRequest('/student_services.php?action=family_batch', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'family_batch', items }),
+    });
+  },
+
+  createEnrollmentApplication: async (payload: any): Promise<any> => {
+    return apiRequest('/student_services.php?action=application', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'application', ...payload }),
+    });
+  },
+
+  reviewEnrollmentApplication: async (payload: any): Promise<any> => {
+    return apiRequest('/student_services.php?action=review_application', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'review_application', ...payload }),
+    });
+  },
+
+  recordStudentTransfer: async (payload: any): Promise<any> => {
+    return apiRequest('/student_services.php?action=transfer', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'transfer', ...payload }),
+    });
+  },
+
+  recordStudentWithdrawal: async (payload: any): Promise<any> => {
+    return apiRequest('/student_services.php?action=withdrawal', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'withdrawal', ...payload }),
+    });
+  },
+
+  uploadStudentDocument: async (studentId: string, documentType: string, file: File): Promise<any> => {
+    const form = new FormData();
+    form.append('action', 'document');
+    form.append('studentId', studentId);
+    form.append('documentType', documentType);
+    form.append('document', file);
+    return apiRequest('/student_services.php?action=document', {
+      method: 'POST',
+      body: form,
+      headers: {},
+    });
+  },
+
   getTeachers: async (): Promise<Teacher[]> => {
     try {
       return await apiRequest('/teachers.php');
@@ -91,10 +215,16 @@ export const db = {
     try {
       // Always use POST with ON DUPLICATE KEY UPDATE in PHP — handles both
       // inserts and updates reliably regardless of ID format.
-      await apiRequest('/students.php', {
+      const response = await apiRequest('/students.php', {
         method: 'POST',
         body: JSON.stringify(students),
       });
+      if (Array.isArray(response?.ids)) {
+        return students.map((student, index) => ({
+          ...student,
+          id: response.ids[index] || student.id,
+        }));
+      }
       return students;
     } catch (error) {
       console.error('Failed to save students:', error);
@@ -317,6 +447,41 @@ export const db = {
       console.error('Failed to update SF5 import:', error);
       throw error;
     }
+  },
+
+  getSF2Attendance: async (schoolYear: string, sectionId: string, monthKey: string): Promise<{ records: any[]; config: any | null }> => {
+    try {
+      const qs = new URLSearchParams({ schoolYear, sectionId, monthKey }).toString();
+      return await apiRequest(`/sf2_attendance.php?${qs}`);
+    } catch (error) {
+      console.error('Failed to fetch SF2 attendance:', error);
+      return { records: [], config: null };
+    }
+  },
+
+  getSF2Summary: async (schoolYear: string, monthKey?: string): Promise<any[]> => {
+    try {
+      const params: Record<string, string> = { action: 'summary', schoolYear };
+      if (monthKey) params.monthKey = monthKey;
+      return await apiRequest(`/sf2_attendance.php?${new URLSearchParams(params).toString()}`);
+    } catch (error) {
+      console.error('Failed to fetch SF2 summary:', error);
+      return [];
+    }
+  },
+
+  saveSF2Attendance: async (payload: {
+    schoolYear: string;
+    sectionId: string;
+    monthKey: string;
+    records: any[];
+    schoolDays?: any[];
+    overrides?: Record<string, string>;
+  }): Promise<any> => {
+    return await apiRequest('/sf2_attendance.php', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 };
 

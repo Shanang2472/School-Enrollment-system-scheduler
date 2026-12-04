@@ -13,6 +13,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
     exit();
 }
 
+require_once 'auth_helper.php';
+requireApiUser(['ADMIN', 'PRINCIPAL']);
+
 // Load env.local file to read GEMINI_API_KEY
 $env = [];
 $envFile = __DIR__ . '/../.env.local';

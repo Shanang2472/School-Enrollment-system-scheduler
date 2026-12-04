@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { db } from '../db';
-import { GradeLevel, Student, Teacher, AppointmentStatus, Schedule, Section, Shift } from '../types';
+import { GradeLevel, Student, Teacher, AppointmentStatus, Schedule, Section, Shift, StudentFamily } from '../types';
+import { parseSF1SheetRows } from '../utils/sf1Parser';
+import { parseSF2SheetRows } from '../utils/sf2Parser';
+import DataTable from '../components/DataTable';
+import { StatusBadge } from '../components/EnterpriseUI';
 
 interface ImportPageProps {
   schoolYear: string;
@@ -10,7 +14,7 @@ interface ImportPageProps {
 
 const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
   const [dragActive, setDragActive] = useState(false);
-  const [importType, setImportType] = useState<'STUDENTS' | 'TEACHERS' | 'TEACHING_LOAD' | 'SCHEDULES' | 'SECTIONS_ADVISERS'>('STUDENTS');
+  const [importType, setImportType] = useState<'STUDENTS' | 'SF1_REGISTER' | 'SF2_ATTENDANCE' | 'TEACHERS' | 'TEACHING_LOAD' | 'SCHEDULES' | 'SECTIONS_ADVISERS'>('STUDENTS');
   const [logs, setLogs] = useState<{ msg: string, time: string, type: 'success' | 'error' | 'info' }[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [pendingDiscovered, setPendingDiscovered] = useState<any[]>([]);
@@ -72,11 +76,14 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
       header: false, // Read as arrays first to find the header row
       skipEmptyLines: true,
       complete: (results: any) => {
-        const discovered = (importType === 'SF5_KINDER' || importType === 'SF5_STANDARD') 
-          ? discoverSF5Table(results.data)
-          : importType === 'SCHEDULES' 
-            ? discoverScheduleMatrix(results.data, fileName) 
-            : discoverTable(results.data);
+        const discovered =
+          importType === 'SF1_REGISTER'
+            ? discoverSF1Table(results.data)
+            : importType === 'SF2_ATTENDANCE'
+              ? discoverSF2Table(results.data)
+              : importType === 'SCHEDULES'
+                ? discoverScheduleMatrix(results.data, fileName)
+                : discoverTable(results.data);
         if (discovered) {
           setPendingDiscovered(prev => [...prev, { ...discovered, fileName }]);
           addLog(`File '${fileName}' successfully parsed.`, "info");
@@ -101,11 +108,14 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
     // Read as array of arrays to find where the table actually starts
     const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" }) as any[][];
 
-    const discovered = (importType === 'SF5_KINDER' || importType === 'SF5_STANDARD') 
-      ? discoverSF5Table(rawRows)
-      : importType === 'SCHEDULES' 
-        ? discoverScheduleMatrix(rawRows, fileName) 
-        : discoverTable(rawRows);
+    const discovered =
+      importType === 'SF1_REGISTER'
+        ? discoverSF1Table(rawRows)
+        : importType === 'SF2_ATTENDANCE'
+          ? discoverSF2Table(rawRows)
+          : importType === 'SCHEDULES'
+            ? discoverScheduleMatrix(rawRows, fileName)
+            : discoverTable(rawRows);
     if (discovered) {
       addLog(`Table detected in '${fileName}' starting at row ${discovered.headerIndex + 1}`, "info");
       setPendingDiscovered(prev => [...prev, { ...discovered, fileName }]);
@@ -241,7 +251,7 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
       return combinedHeaders.findIndex(h => keys.some(k => h.includes(k)));
     };
 
-    const colMap = importType === 'SF5_KINDER' ? {
+    const colMap = (importType as string) === 'SF5_KINDER' ? {
       lrn: findBestIndex(['LRN']),
       name: findBestIndex(['NAME', 'LEARNER', 'LEARNER\'S']),
       standardScore: findBestIndex(['STANDARD', 'SCORE', 'SUMMATIVE', 'ASSESSMENT']),
@@ -305,6 +315,164 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
     return null;
   };
 
+  const discoverSF1Table = (rawRows: any[][]) => {
+    const parsed = parseSF1SheetRows(rawRows);
+    if (!parsed) return null;
+    return {
+      headerIndex: parsed.headerIndex,
+      data: parsed.rows,
+      metadata: {
+        detectedGrade: parsed.detectedGrade,
+        detectedSection: parsed.detectedSection,
+      },
+    };
+  };
+
+  const importSF1Register = async (discovered: any) => {
+    const parsedRows = discovered.data || [];
+    const { detectedGrade, detectedSection } = discovered.metadata || {};
+    if (parsedRows.length === 0) {
+      addLog('No SF1 learner rows detected.', 'error');
+      return;
+    }
+
+    const [existingStudents, sections] = await Promise.all([
+      db.getStudents(schoolYear),
+      db.getSections(schoolYear),
+    ]);
+
+    const normalizedGrade = normalizeGradeLevel(detectedGrade);
+    const matchedSection = sections.find(
+      s =>
+        detectedSection &&
+        s.name.toLowerCase() === String(detectedSection).toLowerCase() &&
+        (!normalizedGrade || s.gradeLevel === normalizedGrade)
+    );
+
+    const studentsToSave: Student[] = parsedRows.map((item: any, idx: number) => {
+      const existing = existingStudents.find(s => s.lrn === item.student.lrn);
+      const targetSecId = matchedSection?.id ?? existing?.sectionId ?? null;
+      return {
+        ...(existing || {}),
+        id: existing?.id || `sf1-imp-${Date.now()}-${idx}`,
+        lrn: String(item.student.lrn),
+        firstName: item.student.firstName || existing?.firstName || '',
+        middleName: item.student.middleName ?? existing?.middleName ?? null,
+        lastName: item.student.lastName || existing?.lastName || '',
+        gender: (item.student.gender || existing?.gender || 'Male') as 'Male' | 'Female',
+        dateOfBirth: item.student.dateOfBirth ?? existing?.dateOfBirth ?? null,
+        placeOfBirth: item.student.placeOfBirth ?? existing?.placeOfBirth ?? null,
+        motherTongue: item.student.motherTongue ?? existing?.motherTongue ?? null,
+        ipGroup: item.student.ipGroup ?? existing?.ipGroup ?? null,
+        religion: item.student.religion ?? existing?.religion ?? null,
+        addressStreet: item.student.addressStreet ?? existing?.addressStreet ?? null,
+        addressBarangay: item.student.addressBarangay ?? existing?.addressBarangay ?? null,
+        addressCity: item.student.addressCity ?? existing?.addressCity ?? null,
+        addressProvince: item.student.addressProvince ?? existing?.addressProvince ?? null,
+        address: item.student.address ?? existing?.address ?? null,
+        contactNumber: item.student.contactNumber ?? existing?.contactNumber ?? null,
+        sf1Remarks: item.student.sf1Remarks ?? existing?.sf1Remarks ?? null,
+        gradeLevel: (matchedSection?.gradeLevel || existing?.gradeLevel || normalizedGrade || GradeLevel.G1) as GradeLevel,
+        schoolYear,
+        sectionId: targetSecId,
+        enrolledAt: existing?.enrolledAt || new Date().toISOString().slice(0, 10),
+        enrollmentStatus: targetSecId ? 'ENROLLED' : 'DRAFT',
+      };
+    });
+
+    const saved = await db.saveStudents(studentsToSave);
+    const familyBatch: StudentFamily[] = parsedRows.map((item: any, idx: number) => ({
+      studentId: saved[idx]?.id || studentsToSave[idx].id,
+      fatherName: item.family?.fatherName || null,
+      motherName: item.family?.motherName || null,
+      guardianName: item.family?.guardianName || null,
+      guardianRelationship: item.family?.guardianRelationship || null,
+      guardianContact: item.family?.guardianContact || null,
+    }));
+    await db.saveStudentFamiliesBatch(familyBatch);
+
+    addLog(
+      `SF1 Import complete (${discovered.fileName || 'SF1'}): ${saved.length} learner & family records synced${
+        matchedSection ? ` to ${matchedSection.gradeLevel} - ${matchedSection.name}` : ''
+      }.`,
+      'success'
+    );
+  };
+
+  const discoverSF2Table = (rawRows: any[][]) => {
+    const parsed = parseSF2SheetRows(rawRows, schoolYear);
+    if (!parsed) return null;
+    return {
+      headerIndex: parsed.headerIndex,
+      data: parsed.rows,
+      metadata: {
+        detectedGrade: parsed.detectedGrade,
+        detectedSection: parsed.detectedSection,
+        monthKey: parsed.monthKey,
+        schoolDays: parsed.schoolDays,
+      },
+    };
+  };
+
+  const importSF2Attendance = async (discovered: any) => {
+    const parsedRows = discovered.data || [];
+    const { detectedGrade, detectedSection, monthKey, schoolDays } = discovered.metadata || {};
+    if (parsedRows.length === 0) {
+      addLog('No SF2 learner attendance rows detected.', 'error');
+      return;
+    }
+
+    const [sections, students] = await Promise.all([
+      db.getSections(schoolYear),
+      db.getStudents(schoolYear),
+    ]);
+
+    const normalizedGrade = normalizeGradeLevel(detectedGrade);
+    const matchedSection =
+      sections.find(
+        s =>
+          detectedSection &&
+          s.name.toLowerCase() === String(detectedSection).toLowerCase() &&
+          (!normalizedGrade || s.gradeLevel === normalizedGrade)
+      ) || sections[0];
+
+    if (!matchedSection) {
+      addLog('No target section found for SF2 import.', 'error');
+      return;
+    }
+
+    const targetStudents = students.filter(s => s.sectionId === matchedSection.id);
+    const matchedRecords: any[] = [];
+    parsedRows.forEach((row: any) => {
+      const match = targetStudents.find(
+        s =>
+          s.lastName.toLowerCase() === String(row.lastName || '').toLowerCase() &&
+          String(row.firstName || '').toLowerCase().includes(s.firstName.toLowerCase().split(' ')[0])
+      );
+      if (match) {
+        matchedRecords.push({
+          studentId: match.id,
+          dailyCodes: row.dailyCodes || {},
+          remarks: row.remarks || '',
+          syncToStudent: Boolean(row.remarks),
+        });
+      }
+    });
+
+    await db.saveSF2Attendance({
+      schoolYear,
+      sectionId: matchedSection.id,
+      monthKey,
+      records: matchedRecords,
+      schoolDays,
+    });
+
+    addLog(
+      `SF2 Import complete (${discovered.fileName || 'SF2'}): synced ${matchedRecords.length} of ${parsedRows.length} learner attendance records for ${matchedSection.gradeLevel} - ${matchedSection.name} (${monthKey}).`,
+      'success'
+    );
+  };
+
   const handleImportData = async () => {
     setIsProcessing(true);
     addLog(`Starting batch import of ${pendingDiscovered.length} file(s)...`, "info");
@@ -313,6 +481,10 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
       addLog(`Processing ${discovered.fileName || 'file'}...`, "info");
       if (importType === 'STUDENTS') {
         await importStudents(discovered.data, discovered.metadata);
+      } else if (importType === 'SF1_REGISTER') {
+        await importSF1Register(discovered);
+      } else if (importType === 'SF2_ATTENDANCE') {
+        await importSF2Attendance(discovered);
       } else if (importType === 'TEACHERS') {
         await importTeachers(discovered.data);
       } else if (importType === 'TEACHING_LOAD') {
@@ -321,8 +493,6 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
         await importSchedules(discovered.rawRows, discovered.headerIndex, discovered.timeColIndex, discovered.fileName);
       } else if (importType === 'SECTIONS_ADVISERS') {
         await importSectionsAdvisers(discovered.data);
-      } else if (importType === 'SF5_KINDER' || importType === 'SF5_STANDARD') {
-        await importSF5Students(discovered.data, discovered.colMap, discovered.fileName);
       }
     }
     
@@ -558,7 +728,7 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
         enrolledAt: student?.enrolledAt || new Date().toISOString()
       };
 
-      if (importType === 'SF5_KINDER') {
+      if ((importType as string) === 'SF5_KINDER') {
         updatedStudent.kinderStandardScore = colMap.standardScore !== -1 ? parseInt(String(row[colMap.standardScore]).replace(/[^0-9]/g, '')) || null : null;
         updatedStudent.kinderInterpretation = colMap.interpretation !== -1 ? String(row[colMap.interpretation]).trim().toUpperCase() : null;
         const appraisal = colMap.appraisal !== -1 ? String(row[colMap.appraisal]).trim() : null;
@@ -1219,37 +1389,40 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
     setIsProcessing(false);
   };
 
+  const importModeOptions: Array<{ id: 'STUDENTS' | 'SF1_REGISTER' | 'SF2_ATTENDANCE' | 'TEACHERS' | 'TEACHING_LOAD' | 'SCHEDULES' | 'SECTIONS_ADVISERS'; label: string }> = [
+    { id: 'STUDENTS', label: 'Students Enrollment' },
+    { id: 'SF1_REGISTER', label: 'SF1 School Register' },
+    { id: 'SF2_ATTENDANCE', label: 'SF2 Daily Attendance' },
+    { id: 'TEACHERS', label: 'Teacher SF7 Master' },
+    { id: 'TEACHING_LOAD', label: 'Teaching Load Data' },
+    { id: 'SCHEDULES', label: 'Class Schedules' },
+    { id: 'SECTIONS_ADVISERS', label: 'Sections & Advisers' },
+  ];
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      <div className="bg-white p-8 rounded-xl border border-gray-100 shadow-sm text-center">
-        <h2 className="text-2xl font-black text-gray-900 mb-2">Advanced Data Import Engine</h2>
-        <p className="text-gray-500 mb-8">The system automatically detects tables inside complex SF7/SF1 spreadsheets.</p>
-
-        <div className="flex flex-wrap justify-center gap-4 mb-8">
-          <button onClick={() => setImportType('STUDENTS')} className={`px-6 py-2 rounded-full font-bold text-sm transition-all flex-grow sm:flex-grow-0 ${importType === 'STUDENTS' ? 'bg-blue-600 text-white shadow-lg' : 'bg-gray-100 text-gray-500'}`}>Students Enrollment</button>
-          <button onClick={() => setImportType('TEACHERS')} className={`px-6 py-2 rounded-full font-bold text-sm transition-all flex-grow sm:flex-grow-0 ${importType === 'TEACHERS' ? 'bg-blue-600 text-white shadow-lg' : 'bg-gray-100 text-gray-500'}`}>Teacher SF7 Master</button>
-          <button onClick={() => setImportType('TEACHING_LOAD')} className={`px-6 py-2 rounded-full font-bold text-sm transition-all flex-grow sm:flex-grow-0 ${importType === 'TEACHING_LOAD' ? 'bg-blue-600 text-white shadow-lg' : 'bg-gray-100 text-gray-500'}`}>Teaching Load Data</button>
-          <button onClick={() => setImportType('SCHEDULES')} className={`px-6 py-2 rounded-full font-bold text-sm transition-all flex-grow sm:flex-grow-0 ${importType === 'SCHEDULES' ? 'bg-blue-600 text-white shadow-lg' : 'bg-gray-100 text-gray-500'}`}>Class Schedules</button>
-          <button onClick={() => setImportType('SECTIONS_ADVISERS')} className={`px-6 py-2 rounded-full font-bold text-sm transition-all flex-grow sm:flex-grow-0 ${importType === 'SECTIONS_ADVISERS' ? 'bg-blue-600 text-white shadow-lg' : 'bg-gray-100 text-gray-500'}`}>Sections &amp; Advisers</button>
+    <div className="space-y-3">
+      {/* Mode & Action Bar */}
+      <div className="page-toolbar">
+        <div className="inline-flex flex-wrap rounded-md border border-slate-300 bg-slate-100 p-0.5">
+          {importModeOptions.map(opt => (
+            <button
+              key={opt.id}
+              onClick={() => setImportType(opt.id)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded transition-colors ${
+                importType === opt.id ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
-        <div className="mb-6 p-4 bg-purple-50 rounded-2xl border border-purple-100 flex items-start gap-3">
-          <svg className="w-5 h-5 text-purple-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          <p className="text-xs font-bold text-purple-700 leading-relaxed">
-            <span className="uppercase tracking-widest block mb-0.5">SF5 Import</span>
-            For SF5 files (Kindergarten or Grades 1–12), use the <strong>"Report on Promotion (SF5)"</strong> module in the sidebar. It has the complete SF5 importer with preview, undo, and summary-table preservation.
-          </p>
-        </div>
-
-        {importType === 'SCHEDULES' && (
-          <div className="mb-8 p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
-            <div className="flex items-center space-x-3 text-blue-800">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              <p className="text-xs font-bold uppercase tracking-tight">Use our standard matrix template for 100% success rate.</p>
-            </div>
+        <div className="action-group">
+          {importType === 'SCHEDULES' && (
             <button
               onClick={() => {
-                const csvData = "AM SHIFT,,,,,,,\nGRADE 7,JOY,LOVE,Grade 9,HOPE,FAITH,,\nTIME,ADVISER,ADVISER,Time,ADVISER,ADVISER,,\n5:30AM-6:00AM,FLAG CEREMONY,,5:30AM-6:00AM,FLAG CEREMONY,,\n6:00AM-6:45AM,FILIPINO-TEACHER,MAPEH-TEACHER,6:00AM-6:45AM,VE-TEACHER,AP-TEACHER,,\n9:00AM-9:15AM,RECESS,,9:00AM-9:15AM,RECESS,,";
+                const csvData =
+                  'AM SHIFT,,,,,,,\nGRADE 7,JOY,LOVE,Grade 9,HOPE,FAITH,,\nTIME,ADVISER,ADVISER,Time,ADVISER,ADVISER,,\n5:30AM-6:00AM,FLAG CEREMONY,,5:30AM-6:00AM,FLAG CEREMONY,,\n6:00AM-6:45AM,FILIPINO-TEACHER,MAPEH-TEACHER,6:00AM-6:45AM,VE-TEACHER,AP-TEACHER,,\n9:00AM-9:15AM,RECESS,,9:00AM-9:15AM,RECESS,,';
                 const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
@@ -1257,18 +1430,40 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
                 link.setAttribute('download', 'Schedule_Template.csv');
                 link.click();
               }}
-              className="bg-blue-600 text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-200"
+              className="btn-ghost"
             >
-              Download Template
+              Download Schedule Template
             </button>
-          </div>
-        )}
+          )}
+          {pendingDiscovered.length > 0 && !isProcessing && previewSchedules.length === 0 && (
+            <button onClick={handleImportData} className="btn-success">
+              Execute Batch Import ({pendingDiscovered.length} {pendingDiscovered.length === 1 ? 'file' : 'files'})
+            </button>
+          )}
+        </div>
+      </div>
 
+      {/* Compact Forms Notice */}
+      <div className="px-3.5 py-2 rounded-md border border-indigo-200 bg-indigo-50/70 flex items-center gap-2.5 text-xs text-indigo-800">
+        <span className="font-semibold uppercase text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 border border-indigo-200">DepEd Forms</span>
+        <span>
+          <strong>SF1 School Register</strong> imports learners, addresses &amp; parents; <strong>SF2 Daily Attendance</strong> imports monthly daily attendance sheets. For SF5 files, use the <strong>Report on Promotion (SF5)</strong> module.
+        </span>
+      </div>
+
+      {/* Upload Dropzone */}
+      <div className="enterprise-panel p-4">
         <div
-          className={`relative group border-2 border-dashed rounded-[2.5rem] p-8 md:p-16 transition-all ${dragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-400 hover:bg-gray-50'} ${isProcessing ? 'opacity-50 pointer-events-none' : ''}`}
-          onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+          className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+            dragActive ? 'border-blue-500 bg-blue-50/60' : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50/70'
+          } ${isProcessing ? 'opacity-50 pointer-events-none' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDragActive(true); }}
           onDragLeave={() => setDragActive(false)}
-          onDrop={(e) => { e.preventDefault(); setDragActive(false); if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]); }}
+          onDrop={e => {
+            e.preventDefault();
+            setDragActive(false);
+            if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+          }}
         >
           <input
             type="file"
@@ -1277,9 +1472,9 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
             onChange={handleFileUpload}
             accept=".csv, .xlsx, .xls"
           />
-          <div className="flex flex-col items-center">
-            <div className={`w-20 h-20 rounded-3xl flex items-center justify-center mb-6 transition-all shadow-xl ${isProcessing ? 'bg-gray-100 text-gray-400 animate-pulse' : 'bg-blue-600 text-white'}`}>
-              <svg className={`w-10 h-10 ${isProcessing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="flex flex-col items-center gap-2">
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${isProcessing ? 'bg-slate-100 text-slate-400' : 'bg-blue-600 text-white'}`}>
+              <svg className={`w-5 h-5 ${isProcessing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 {isProcessing ? (
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 ) : (
@@ -1287,142 +1482,189 @@ const ImportPage: React.FC<ImportPageProps> = ({ schoolYear }) => {
                 )}
               </svg>
             </div>
-            <p className="text-xl font-black text-gray-900 tracking-tight">
-              {isProcessing ? 'Scanning File Layers...' : 'Drop your official DepEd file here'}
-            </p>
-            <p className="text-sm text-gray-400 mt-2 font-medium tracking-wide">Supports .xlsx, .xls, and .csv with complex headers</p>
-          </div>
-        </div>
-
-        <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
-          <div className="bg-gray-50 p-6 rounded-2xl border border-gray-100">
-            <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-blue-600 mb-4 font-bold">1</div>
-            <h4 className="font-black text-gray-900 text-xs uppercase tracking-widest mb-2">Layer Discovery</h4>
-            <p className="text-[11px] text-gray-500 leading-relaxed font-medium">System skips institution headers (logo, school name) and finds the table starting point automatically.</p>
-          </div>
-          <div className="bg-gray-50 p-6 rounded-2xl border border-gray-100">
-            <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-blue-600 mb-4 font-bold">2</div>
-            <h4 className="font-black text-gray-900 text-xs uppercase tracking-widest mb-2">Fuzzy Mapping</h4>
-            <p className="text-[11px] text-gray-500 leading-relaxed font-medium">Headers like "No.", "ID", or "LRN" are treated as the same data point to maximize success rate.</p>
-          </div>
-          <div className="bg-gray-50 p-6 rounded-2xl border border-gray-100">
-            <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-blue-600 mb-4 font-bold">3</div>
-            <h4 className="font-black text-gray-900 text-xs uppercase tracking-widest mb-2">Data Cleaning</h4>
-            <p className="text-[11px] text-gray-500 leading-relaxed font-medium">Automatically trims whitespace, handles commas in names, and converts gender notations (M/F).</p>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                {isProcessing ? 'Scanning Spreadsheet Structure…' : `Drop ${importModeOptions.find(m => m.id === importType)?.label} file(s) or click to browse`}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Auto-detects DepEd headers, trims whitespace, and maps fuzzy columns (.xlsx, .xls, .csv)
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
+      {/* Queued Parsed Files DataTable */}
+      {pendingDiscovered.length > 0 && !isProcessing && previewSchedules.length === 0 && (
+        <DataTable
+          title="Staged Files Ready for Import"
+          subtitle="Verify detected rows before committing to the database"
+          data={pendingDiscovered}
+          getRowId={(d, ) => d.fileName + '-' + d.headerIndex}
+          enableColumnVisibility={false}
+          enableDensityToggle={false}
+          enableCsvExport={false}
+          defaultPageSize={-1}
+          toolbarRight={
+            <>
+              <button onClick={() => setPendingDiscovered([])} className="btn-ghost">Clear Queue</button>
+              <button onClick={handleImportData} className="btn-success">
+                Execute Batch Import ({pendingDiscovered.length})
+              </button>
+            </>
+          }
+          columns={[
+            {
+              id: 'fileName',
+              header: 'Source File',
+              sortValue: d => d.fileName,
+              cell: d => <span className="font-semibold text-slate-900">{d.fileName || 'Uploaded File'}</span>,
+            },
+            {
+              id: 'headerRow',
+              header: 'Header Row',
+              align: 'center',
+              sortValue: d => d.headerIndex,
+              cell: d => <span className="tabular-nums text-slate-600">{d.headerIndex >= 0 ? `Row ${d.headerIndex + 1}` : 'Headerless'}</span>,
+            },
+            {
+              id: 'rows',
+              header: 'Detected Records',
+              align: 'right',
+              sortValue: d => d.data?.length || d.rawRows?.length || 0,
+              cell: d => <span className="tabular-nums font-semibold text-blue-700">{d.data?.length || d.rawRows?.length || 0}</span>,
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              align: 'center',
+              sortable: false,
+              cell: () => <StatusBadge tone="green" dot>Parsed &amp; Ready</StatusBadge>,
+            },
+            {
+              id: 'remove',
+              header: 'Action',
+              align: 'right',
+              sortable: false,
+              cell: (d, idx) => (
+                <button
+                  onClick={() => setPendingDiscovered(prev => prev.filter((_, i) => i !== idx))}
+                  className="text-[11px] font-semibold text-rose-600 hover:underline"
+                >
+                  Remove
+                </button>
+              ),
+            },
+          ]}
+        />
+      )}
+
+      {/* Schedule Review DataTable */}
       {previewSchedules.length > 0 && !isProcessing && (
-        <div className="bg-white rounded-3xl border border-blue-200 shadow-2xl p-8 animate-in slide-in-from-bottom duration-500">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="text-xl font-black text-blue-600 tracking-tight uppercase">Review Imported Schedules</h3>
-            <div className="flex gap-2">
-              <button onClick={() => setPreviewSchedules([])} className="px-4 py-2 bg-gray-100 text-gray-500 rounded-xl text-xs font-black uppercase hover:bg-gray-200 transition-all">Cancel</button>
-              <button onClick={handleFinalizeScheduleImport} className="px-6 py-2 bg-indigo-600 text-white rounded-xl text-xs font-black uppercase shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all">Execute All</button>
+        <DataTable
+          title="Review Imported Schedules"
+          subtitle="Edit time slots or subjects before applying to the schedule matrix"
+          data={previewSchedules}
+          getRowId={s => s.id}
+          enableColumnVisibility={false}
+          enableCsvExport={false}
+          defaultPageSize={50}
+          toolbarRight={
+            <>
+              <button onClick={() => setPreviewSchedules([])} className="btn-ghost">Cancel</button>
+              <button onClick={handleFinalizeScheduleImport} className="btn-primary">Execute All ({previewSchedules.length})</button>
+            </>
+          }
+          columns={[
+            {
+              id: 'time',
+              header: 'Time Range',
+              sortValue: s => s.startTime,
+              cell: (sch, i) => (
+                <input
+                  className="enterprise-input py-1 font-mono"
+                  value={`${sch.startTime.slice(0, 5)} - ${sch.endTime.slice(0, 5)}`}
+                  onChange={e => {
+                    const parts = e.target.value.split(/[^0-9:]+/);
+                    const updated = [...previewSchedules];
+                    updated[i] = {
+                      ...sch,
+                      startTime: parts[0]?.includes(':') ? parts[0] + ':00' : sch.startTime,
+                      endTime: (parts[1] || parts[0])?.includes(':') ? (parts[1] || parts[0]) + ':00' : sch.endTime,
+                    };
+                    setPreviewSchedules(updated);
+                  }}
+                />
+              ),
+            },
+            {
+              id: 'section',
+              header: 'Section',
+              sortValue: s => previewSections.find(sec => sec.id === s.sectionId)?.name || s.sectionId,
+              cell: sch => (
+                <span className="font-semibold text-slate-800">
+                  {previewSections.find(s => s.id === sch.sectionId)?.name || sch.sectionId}
+                </span>
+              ),
+            },
+            {
+              id: 'subject',
+              header: 'Subject',
+              sortValue: s => s.subject,
+              cell: (sch, i) => (
+                <input
+                  className="enterprise-input py-1 uppercase font-semibold text-indigo-700"
+                  value={sch.subject}
+                  onChange={e => {
+                    const updated = [...previewSchedules];
+                    updated[i] = { ...sch, subject: e.target.value.toUpperCase() };
+                    setPreviewSchedules(updated);
+                  }}
+                />
+              ),
+            },
+            {
+              id: 'actions',
+              header: 'Remove',
+              align: 'right',
+              sortable: false,
+              cell: (_, i) => (
+                <button
+                  onClick={() => setPreviewSchedules(previewSchedules.filter((_, idx) => idx !== i))}
+                  className="text-[11px] font-semibold text-rose-600 hover:underline"
+                >
+                  Remove
+                </button>
+              ),
+            },
+          ]}
+        />
+      )}
+
+      {/* Import Console Log */}
+      {logs.length > 0 && (
+        <div className="enterprise-panel overflow-hidden">
+          <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-800">Import Process Log</span>
+            <div className="flex items-center gap-2">
+              {isProcessing && <StatusBadge tone="blue" dot>Scanning…</StatusBadge>}
+              <button onClick={() => setLogs([])} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800">
+                Clear Log
+              </button>
             </div>
           </div>
-          
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[10px] text-center uppercase">
-              <thead>
-                <tr className="bg-gray-50 text-gray-400 font-black tracking-widest border-b border-gray-100">
-                  <th className="p-3 text-left">Time</th>
-                  <th className="p-3">Section</th>
-                  <th className="p-3">Subject</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {previewSchedules.map((sch, i) => (
-                  <tr key={sch.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="p-3 text-left">
-                      <input 
-                        className="bg-transparent border-none outline-none font-bold text-gray-700 w-full"
-                        value={`${sch.startTime.slice(0,5)} - ${sch.endTime.slice(0,5)}`}
-                        onChange={(e) => {
-                           const parts = e.target.value.split(/[^0-9:]+/);
-                           const updated = [...previewSchedules];
-                           updated[i] = { 
-                             ...sch, 
-                             startTime: parts[0]?.includes(':') ? parts[0] + ':00' : sch.startTime, 
-                             endTime: (parts[1] || parts[0])?.includes(':') ? (parts[1] || parts[0]) + ':00' : sch.endTime 
-                           };
-                           setPreviewSchedules(updated);
-                        }}
-                      />
-                    </td>
-                    <td className="p-3">
-                      <input 
-                        className="bg-transparent border-none outline-none font-bold text-gray-700 text-center w-full"
-                        value={previewSections.find(s => s.id === sch.sectionId)?.name || sch.sectionId}
-                        readOnly
-                      />
-                    </td>
-                    <td className="p-3">
-                      <input 
-                        className="bg-transparent border-none outline-none font-black text-indigo-600 text-center w-full"
-                        value={sch.subject}
-                        onChange={(e) => {
-                           const updated = [...previewSchedules];
-                           updated[i] = { ...sch, subject: e.target.value.toUpperCase() };
-                           setPreviewSchedules(updated);
-                        }}
-                      />
-                    </td>
-                    <td className="p-3">
-                      <button 
-                        onClick={() => setPreviewSchedules(previewSchedules.filter((_, idx) => idx !== i))}
-                        className="text-red-400 hover:text-red-600"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {pendingDiscovered.length > 0 && !isProcessing && previewSchedules.length === 0 && (
-        <div className="bg-white rounded-3xl border border-green-200 shadow-2xl p-8 animate-in slide-in-from-bottom duration-500 text-center">
-          <h3 className="text-xl font-black text-green-600 mb-4 tracking-tight uppercase">Ready for Execution</h3>
-          <p className="text-gray-500 text-sm mb-6">The system successfully parsed the data. You must click the button below to inject the records into the live database.</p>
-          <button
-            onClick={handleImportData}
-            className="w-full sm:w-auto px-12 py-4 bg-green-500 hover:bg-green-600 active:scale-95 transition-all text-white font-black rounded-2xl tracking-widest text-lg shadow-xl shadow-green-200 flex items-center justify-center space-x-3 mx-auto"
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
-            <span>EXECUTE BATCH IMPORT ({pendingDiscovered.length} FILES)</span>
-          </button>
-        </div>
-      )}
-
-
-      {logs.length > 0 && (
-        <div className="bg-white rounded-3xl border border-gray-100 shadow-2xl p-8 animate-in slide-in-from-bottom duration-500">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="font-black text-gray-900 tracking-tight text-lg">Import Process Logs</h3>
-            {isProcessing && <div className="flex items-center space-x-2">
-              <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest animate-pulse">Running Scan...</span>
-              <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-600 border-t-transparent"></div>
-            </div>}
-          </div>
-          <div className="space-y-2 max-h-80 overflow-y-auto font-mono text-[11px] bg-gray-900 p-6 rounded-2xl">
+          <div className="bg-slate-950 p-3 max-h-56 overflow-y-auto font-mono text-[11px] space-y-1">
             {logs.map((log, i) => (
-              <div key={i} className={`flex items-start space-x-3 ${log.type === 'success' ? 'text-green-400' : log.type === 'error' ? 'text-red-400' : 'text-blue-400'}`}>
-                <span className="opacity-40 shrink-0">[{log.time}]</span>
-                <span className="flex-1">{log.msg}</span>
+              <div
+                key={i}
+                className={`flex items-start gap-2 ${
+                  log.type === 'success' ? 'text-emerald-400' : log.type === 'error' ? 'text-rose-400' : 'text-sky-400'
+                }`}
+              >
+                <span className="opacity-50 flex-shrink-0">[{log.time}]</span>
+                <span>{log.msg}</span>
               </div>
             ))}
-            {isProcessing && (
-              <div className="flex items-start space-x-3 text-gray-500 italic">
-                <span className="opacity-40">[{new Date().toLocaleTimeString()}]</span>
-                <span className="animate-pulse">Analyzing spreadsheet grid structure...</span>
-              </div>
-            )}
           </div>
         </div>
       )}

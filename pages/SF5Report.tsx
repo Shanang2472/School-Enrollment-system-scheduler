@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { db } from '../db';
 import { Section, Student, Teacher, GradeLevel } from '../types';
+import { EnterpriseModal, KpiStrip } from '../components/EnterpriseUI';
 
 interface SF5ReportProps {
   schoolYear: string;
@@ -2011,277 +2012,168 @@ const SF5Report: React.FC<SF5ReportProps> = ({ schoolYear: currentSchoolYear }) 
   };
 
   return (
-    <div className="space-y-6">
-      {/* Control Panel */}
-      <div className="no-print space-y-4">
-        {/* Action Groups */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          {/* Data Input Group */}
-          <div className="bg-white p-4 rounded-[2rem] border border-gray-100 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 px-2">
-              <div className="w-2 h-2 rounded-full bg-purple-500"></div>
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Data Management</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <div className="relative flex-1 min-w-[140px]">
-                <button
-                  onClick={() => setIsImportDropdownOpen(!isImportDropdownOpen)}
-                  className="w-full bg-purple-600 text-white px-4 py-3 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-purple-700 transition-all shadow-lg shadow-purple-500/20 active:scale-95"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
-                  <span>Import SF5</span>
-                  <svg className={`w-3 h-3 transition-transform ${isImportDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
-                </button>
-                
-                {isImportDropdownOpen && (
-                  <div className="absolute top-full left-0 mt-2 w-full bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-[60] animate-in slide-in-from-top-2 duration-200">
-                    <button onClick={() => { setImportType('KINDER'); setIsImportModalOpen(true); setIsImportDropdownOpen(false); }} className="w-full text-left px-4 py-4 text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-purple-50 hover:text-purple-600 transition-colors flex items-center gap-3">
-                      <div className="w-1.5 h-1.5 rounded-full bg-purple-400"></div> SF5-K (Kinder)
-                    </button>
-                    <div className="h-px bg-gray-50 mx-4"></div>
-                    <button onClick={() => { setImportType('STANDARD'); setIsImportModalOpen(true); setIsImportDropdownOpen(false); }} className="w-full text-left px-4 py-4 text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition-colors flex items-center gap-3">
-                      <div className="w-1.5 h-1.5 rounded-full bg-blue-400"></div> SF5 (Grade 1)
-                    </button>
-                  </div>
-                )}
-              </div>
-              <button
-                onClick={() => setIsModalOpen(true)}
-                className="flex-1 min-w-[140px] bg-blue-600 text-white px-4 py-3 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20 active:scale-95"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
-                <span>Manual Entry</span>
-              </button>
-              
-              {lastImportIds.length > 0 && (
-                <button
-                  onClick={handleUndoImport}
-                  className="w-full bg-amber-50 text-amber-700 border border-amber-200 px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-amber-600 hover:text-white transition-all active:scale-95"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" /></svg>
-                  <span>Undo Last Import ({lastImportIds.length})</span>
-                </button>
-              )}
+    <div className="space-y-3">
+      {/* Compact SF5 KPI Strip */}
+      <KpiStrip
+        items={[
+          { label: 'Active View', value: activeSection?.name || 'Staging', sub: activeSection?.gradeLevel || 'N/A', tone: 'blue' },
+          { label: 'Learners in View', value: sectionStudents.length, sub: `${maleStudents.length}M · ${femaleStudents.length}F`, tone: 'indigo' },
+          { label: 'Selected Rows', value: selectedStudentIds.length, sub: selectedStudentIds.length > 0 ? 'Batch actions apply to selected' : 'Applies to all in view', tone: 'neutral' },
+          { label: 'Unsaved Changes', value: unsavedIds.length, sub: unsavedIds.length > 0 ? 'Pending commit' : 'All synced', tone: unsavedIds.length > 0 ? 'amber' : 'emerald' },
+        ]}
+      />
 
-              {selectedSectionId === 'GLOBAL_DRAFTS' && (
-                <button
-                  onClick={handleBulkDeleteDrafts}
-                  disabled={isSavingAll}
-                  className="w-full bg-rose-50 text-rose-600 border border-rose-100 px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.15em] flex items-center justify-center space-x-2 hover:bg-rose-600 hover:text-white transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                  <span>{isSavingAll ? '...' : 'Clear Pending Entries'}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Processing Group */}
-          <div className="bg-white p-4 rounded-[2rem] border border-gray-100 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 px-2">
-              <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Promotion & Placement</span>
-              {selectedStudentIds.length > 0 && (
-                <span className="ml-auto bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full text-[9px] font-black animate-pulse">
-                  {selectedStudentIds.length} SELECTED
-                </span>
-              )}
-            </div>
-
-            {/* Export / Print Controls */}
-            <div className="flex flex-wrap gap-2">
+      {/* Unified Enterprise Command & Filter Toolbar */}
+      <div className="no-print enterprise-panel p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Data & Placement Actions */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative">
               <button
-                onClick={() => window.print()}
-                className="flex-1 min-w-[120px] bg-gray-900 text-white px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-black transition-all shadow-lg shadow-gray-200 active:scale-95"
+                onClick={() => setIsImportDropdownOpen(!isImportDropdownOpen)}
+                className="btn bg-purple-600 text-white hover:bg-purple-700"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v10H6z" /></svg>
-                <span>Print</span>
+                <span>Import SF5</span>
+                <span className="text-[10px]">▾</span>
               </button>
-
-              <button
-                onClick={() => setIsExportModalOpen(true)}
-                className="flex-1 min-w-[120px] bg-blue-600 text-white px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active:scale-95"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14m7-7H5" /></svg>
-                <span>Export</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => openPromoteModal(true)}
-                className="flex-1 min-w-[120px] bg-indigo-600 text-white px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-500/20 active:scale-95"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
-                <span>Transfer</span>
-              </button>
-              <button
-                onClick={() => openPromoteModal(false)}
-                className="flex-1 min-w-[120px] bg-orange-600 text-white px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-orange-700 transition-all shadow-lg shadow-orange-500/20 active:scale-95"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
-                <span>Promote</span>
-              </button>
-              
-              {selectedSectionId === 'GLOBAL_DRAFTS' ? (
-                <button
-                  onClick={() => handleAutoSectioning()}
-                  disabled={isSavingAll}
-                  className="w-full bg-blue-50 text-blue-600 border border-blue-100 px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-blue-600 hover:text-white transition-all shadow-sm active:scale-95 disabled:opacity-60"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-                  <span>{isSavingAll ? 'Processing...' : 'Auto-sectioning'}</span>
-                </button>
-              ) : selectedSectionId !== 'manual' && (
-                <button
-                  onClick={handleBatchUnenroll}
-                  disabled={isSavingAll}
-                  className="w-full bg-rose-50 text-rose-600 border border-rose-100 px-4 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-rose-600 hover:text-white transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" /></svg>
-                  <span>{isSavingAll ? '...' : 'Undo All Assignments'}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Finalization Group */}
-          <div className="bg-white p-4 rounded-[2rem] border border-gray-100 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 px-2">
-              <div className="w-2 h-2 rounded-full bg-purple-600"></div>
-              <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Finalization</span>
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={selectedSectionId === 'GLOBAL_DRAFTS' || selectedSectionId === 'manual' ? handleDirectSave : openSaveModal}
-                disabled={isSavingAll}
-                className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 py-4 rounded-2xl font-black text-sm uppercase tracking-[0.2em] flex items-center justify-center space-x-3 hover:shadow-xl hover:shadow-purple-200 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-wait"
-              >
-                {isSavingAll ? (
-                  <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
-                )}
-                <span>{isSavingAll ? 'Saving...' : (selectedSectionId === 'GLOBAL_DRAFTS' || selectedSectionId === 'manual' ? 'Save Pending Entries' : 'Save SF5 Report')}</span>
-              </button>
-              <div className="flex gap-2">
-                <div className="flex-1 p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-center justify-between">
-                  <span className="text-[9px] font-black text-gray-400 uppercase">Unsaved Changes</span>
-                  <span className={`text-xs font-black ${unsavedIds.length > 0 ? 'text-orange-500 animate-pulse' : 'text-emerald-500'}`}>
-                    {unsavedIds.length}
-                  </span>
+              {isImportDropdownOpen && (
+                <div className="absolute top-full left-0 mt-1 w-48 bg-white rounded-md shadow-lg border border-slate-200 overflow-hidden z-[60]">
+                  <button
+                    onClick={() => { setImportType('KINDER'); setIsImportModalOpen(true); setIsImportDropdownOpen(false); }}
+                    className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-700"
+                  >
+                    SF5-K (Kindergarten)
+                  </button>
+                  <button
+                    onClick={() => { setImportType('STANDARD'); setIsImportModalOpen(true); setIsImportDropdownOpen(false); }}
+                    className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 border-t border-slate-100"
+                  >
+                    SF5 (Grades 1–12)
+                  </button>
                 </div>
-              </div>
+              )}
             </div>
+
+            <button onClick={() => setIsModalOpen(true)} className="btn-primary">
+              + Manual Entry
+            </button>
+
+            {lastImportIds.length > 0 && (
+              <button onClick={handleUndoImport} className="btn bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+                Undo Import ({lastImportIds.length})
+              </button>
+            )}
+
+            {selectedSectionId === 'GLOBAL_DRAFTS' && (
+              <button onClick={handleBulkDeleteDrafts} disabled={isSavingAll} className="btn-danger">
+                {isSavingAll ? '…' : 'Clear Pending'}
+              </button>
+            )}
+
+            <span className="h-5 w-px bg-slate-200 mx-1 hidden sm:inline-block" />
+
+            <button onClick={() => openPromoteModal(true)} className="btn bg-indigo-600 text-white hover:bg-indigo-700">
+              Transfer
+            </button>
+            <button onClick={() => openPromoteModal(false)} className="btn bg-orange-600 text-white hover:bg-orange-700">
+              Promote
+            </button>
+
+            {selectedSectionId === 'GLOBAL_DRAFTS' ? (
+              <button onClick={() => handleAutoSectioning()} disabled={isSavingAll} className="btn-ghost">
+                {isSavingAll ? 'Processing…' : 'Auto-Section'}
+              </button>
+            ) : (
+              selectedSectionId !== 'manual' && (
+                <button onClick={handleBatchUnenroll} disabled={isSavingAll} className="btn-ghost text-rose-600">
+                  {isSavingAll ? '…' : 'Undo Assignments'}
+                </button>
+              )
+            )}
+          </div>
+
+          {/* Right: Print, Export & Save */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button onClick={() => window.print()} className="btn-dark">Print</button>
+            <button onClick={() => setIsExportModalOpen(true)} className="btn-ghost">Export</button>
+            <button
+              onClick={selectedSectionId === 'GLOBAL_DRAFTS' || selectedSectionId === 'manual' ? handleDirectSave : openSaveModal}
+              disabled={isSavingAll}
+              className="btn-success"
+            >
+              {isSavingAll ? 'Saving…' : selectedSectionId === 'GLOBAL_DRAFTS' || selectedSectionId === 'manual' ? 'Save Pending' : 'Save SF5 Report'}
+            </button>
           </div>
         </div>
-      </div>
 
-      {/* Section Search & Filter Bar */}
-      <div className="no-print bg-white/90 backdrop-blur-md p-4 rounded-3xl border border-gray-100 flex flex-col xl:flex-row items-center justify-between gap-4 shadow-sm ring-1 ring-black/5 transition-all hover:shadow-md">
-        <div className="flex flex-col md:flex-row items-center gap-4 w-full xl:w-auto">
-          <div className="flex items-center gap-2 text-purple-600 px-2">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-            <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Filter View:</span>
-          </div>
-          <div className="relative flex-1 md:w-80 group">
+        {/* Second Row: Section Filter & Template Override */}
+        <div className="pt-2 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Filter View:</span>
             <select
               value={selectedSectionId}
               onChange={e => {
-                if (unsavedIds.length > 0 && !confirm("You have unsaved changes. Switching sections will hide them. Proceed?")) return;
+                if (unsavedIds.length > 0 && !confirm('You have unsaved changes. Switching sections will hide them. Proceed?')) return;
                 setSelectedSectionId(e.target.value);
-                setSelectedStudentIds([]); // Clear selection when switching views
+                setSelectedStudentIds([]);
               }}
-              className="w-full border border-gray-100 rounded-2xl px-6 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 text-[11px] font-black text-gray-700 shadow-inner appearance-none cursor-pointer group-hover:bg-white transition-all uppercase tracking-wider"
+              className="enterprise-select min-w-[260px]"
             >
-              <optgroup label="Global Views" className="font-black text-purple-600 bg-white">
-                <option value="GLOBAL_DRAFTS">📂 VIEW UNASSIGNED (STAGING)</option>
-                <option value="ALL_SECTIONS">📦 VIEW ALL ENROLLED (BULK)</option>
+              <optgroup label="Global Views">
+                <option value="GLOBAL_DRAFTS">View Unassigned (Staging)</option>
+                <option value="ALL_SECTIONS">View All Enrolled (Bulk)</option>
               </optgroup>
-              
-              <optgroup label="Grade Level Bundles" className="font-black text-blue-600 bg-white">
+              <optgroup label="Grade Level Bundles">
                 {Object.values(GradeLevel).map(gl => (
-                  <option key={gl} value={`GRADE_${gl}`}>🎓 ALL {gl} RECORDS</option>
+                  <option key={gl} value={`GRADE_${gl}`}>All {gl} Records</option>
                 ))}
               </optgroup>
-
-              <optgroup label="Specific Sections" className="font-black text-gray-600 bg-white">
+              <optgroup label="Specific Sections">
                 {sections.map(s => (
-                  <option key={s.id} value={s.id}>📖 {s.gradeLevel} - {s.name}</option>
+                  <option key={s.id} value={s.id}>{s.gradeLevel} - {s.name}</option>
                 ))}
               </optgroup>
-              
-              <optgroup label="Other" className="font-black text-gray-400 bg-white">
-                <option value="manual">📝 VIEW MANUAL ENTRIES</option>
+              <optgroup label="Other">
+                <option value="manual">View Manual Entries</option>
               </optgroup>
             </select>
-            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
-            </div>
           </div>
 
-          <div className="flex bg-gray-100 p-1 rounded-2xl border border-gray-200">
-             <button 
-              onClick={() => setTemplateOverride('AUTO')}
-              className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${templateOverride === 'AUTO' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-             >
-              Auto
-             </button>
-             <button 
-              onClick={() => setTemplateOverride('KINDER')}
-              className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${templateOverride === 'KINDER' ? 'bg-white text-pink-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-             >
-              Kinder
-             </button>
-             <button 
-              onClick={() => setTemplateOverride('STANDARD')}
-              className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${templateOverride === 'STANDARD' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-             >
-              Standard
-             </button>
+          <div className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 self-start md:self-auto">
+            {[
+              { id: 'AUTO', label: 'Auto Detect' },
+              { id: 'KINDER', label: 'Kinder (SF5-K)' },
+              { id: 'STANDARD', label: 'Grades 1–12' },
+            ].map(mode => (
+              <button
+                key={mode.id}
+                onClick={() => setTemplateOverride(mode.id as any)}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors ${
+                  templateOverride === mode.id ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
           </div>
-        </div>
-
-        <div className="flex bg-gray-100/50 p-1.5 rounded-2xl border border-gray-100">
-          <button 
-            onClick={() => setTemplateOverride('AUTO')}
-            className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${templateOverride === 'AUTO' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400'}`}
-          >
-            Auto Detect
-          </button>
-          <button 
-            onClick={() => setTemplateOverride('KINDER')}
-            className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${templateOverride === 'KINDER' ? 'bg-purple-100 text-purple-600 shadow-sm' : 'text-gray-400 hover:text-purple-400'}`}
-          >
-            Kinder
-          </button>
-          <button 
-            onClick={() => setTemplateOverride('STANDARD')}
-            className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${templateOverride === 'STANDARD' ? 'bg-blue-100 text-blue-600 shadow-sm' : 'text-gray-400 hover:text-blue-400'}`}
-          >
-            G1-12
-          </button>
         </div>
       </div>
 
       {unsavedIds.length > 0 && (
-        <div className="bg-orange-50 border-l-4 border-orange-400 p-4 rounded-2xl flex items-center justify-between no-print animate-in slide-in-from-top-2 duration-300">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-            </div>
-            <p className="text-xs font-black text-orange-700 uppercase tracking-wider">You have {unsavedIds.length} unsaved changes in this view.</p>
-          </div>
-          <button 
+        <div className="bg-amber-50 border border-amber-200 px-3.5 py-2 rounded-md flex items-center justify-between no-print">
+          <span className="text-xs font-semibold text-amber-800">
+            You have {unsavedIds.length} unsaved cell modification(s) in this view.
+          </span>
+          <button
             onClick={selectedSectionId === 'GLOBAL_DRAFTS' || selectedSectionId === 'manual' ? handleDirectSave : openSaveModal}
-            className="bg-yellow-600 text-white px-4 py-2 rounded-lg font-black text-[10px] uppercase tracking-widest hover:bg-yellow-700 transition-all shadow-lg shadow-yellow-200"
+            className="btn bg-amber-600 text-white hover:bg-amber-700 py-1 px-2.5 text-[11px]"
           >
             Save All Now
           </button>
         </div>
       )}
 
-          <div className="bg-white border-2 border-gray-100 p-8 shadow-2xl rounded-[2.5rem] print:shadow-none print:border-none print:p-0 print:rounded-none overflow-x-auto w-full sf5-print-scale">
+      <div className="bg-white border border-slate-200 p-5 rounded-lg shadow-xs print:shadow-none print:border-none print:p-0 print:rounded-none overflow-x-auto w-full sf5-print-scale">
         <div className="min-w-[1000px]">
           {/* Header */}
           <div className="flex items-center justify-between mb-6 border-b-2 border-black pb-4 relative">
@@ -2871,714 +2763,594 @@ const SF5Report: React.FC<SF5ReportProps> = ({ schoolYear: currentSchoolYear }) 
         }
       `}} />
 
-      {importPreviewData && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-[100] no-print">
-          <div className="bg-white rounded-[3rem] max-w-2xl w-full p-10 shadow-2xl animate-in zoom-in-95 duration-300">
-            <div className="flex flex-col items-center text-center space-y-6">
-              <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-500">
-                <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              </div>
-              
-              <div className="space-y-2">
-                <h3 className="text-3xl font-black text-gray-900 uppercase italic tracking-tight">Import Summary</h3>
-                <p className="text-gray-400 font-bold text-xs uppercase tracking-widest">{importPreviewData.batchName}</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 w-full">
-                <div className="bg-emerald-50 p-6 rounded-3xl border border-emerald-100">
-                  <div className="text-3xl font-black text-emerald-600 mb-1">{importPreviewData.newCount}</div>
-                  <div className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">New Records</div>
-                </div>
-                <div className="bg-blue-50 p-6 rounded-3xl border border-blue-100">
-                  <div className="text-3xl font-black text-blue-600 mb-1">{importPreviewData.updateCount}</div>
-                  <div className="text-[10px] font-black text-blue-700 uppercase tracking-widest">Updates Found</div>
-                </div>
-              </div>
-
-              {importPreviewData.detectedSection ? (
-                <div className="w-full bg-purple-50 p-4 rounded-2xl border border-purple-100 flex items-center justify-between">
-                  <span className="text-[10px] font-black text-purple-700 uppercase tracking-widest">Auto-Detected Section:</span>
-                  <span className="text-xs font-black text-purple-900 uppercase">{importPreviewData.detectedSection}</span>
-                </div>
-              ) : (
-                <div className="w-full bg-amber-50 p-4 rounded-2xl border border-amber-100 flex items-center justify-between">
-                  <span className="text-[10px] font-black text-amber-700 uppercase tracking-widest">Section Detection:</span>
-                  <span className="text-xs font-black text-amber-900 uppercase">Not Found (Staging)</span>
-                </div>
-              )}
-
-              {importPreviewData.summaries && Object.keys(importPreviewData.summaries).length > 0 && (
-                <div className="w-full bg-gray-50 p-4 rounded-2xl border border-gray-100 space-y-2">
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest text-left">Preserved Summary Table Data Found:</p>
-                  <div className="grid grid-cols-3 gap-2 text-[9px] font-bold uppercase text-gray-600">
-                    <div className="bg-white p-2 rounded-lg border border-gray-100">Promoted: {importPreviewData.summaries.p_t || '0'}</div>
-                    <div className="bg-white p-2 rounded-lg border border-gray-100">Conditional: {importPreviewData.summaries.c_t || '0'}</div>
-                    <div className="bg-white p-2 rounded-lg border border-gray-100">Retained: {importPreviewData.summaries.r_t || '0'}</div>
-                  </div>
-                  <p className="text-[8px] text-gray-400 italic">This data will be saved as report overrides.</p>
-                </div>
-              )}
-
-              {importPreviewData.parseStats && (
-                <div className="w-full bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest text-left">Validation Log</p>
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-[9px] font-bold uppercase text-slate-700">
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">Rows: {importPreviewData.parseStats.totalRows}</div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">Processed: {importPreviewData.parseStats.processedRows}</div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">Skip No ID: {importPreviewData.parseStats.skippedNoIdentity}</div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">Skip Aggregate: {importPreviewData.parseStats.skippedAggregateRows}</div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">Skip Bad Name: {importPreviewData.parseStats.skippedInvalidName}</div>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex gap-4 w-full pt-4">
-                <button 
-                  onClick={() => setImportPreviewData(null)}
-                  className="flex-1 px-8 py-4 rounded-2xl border-2 border-gray-100 font-black text-xs uppercase tracking-widest text-gray-400 hover:bg-gray-50 transition-all active:scale-95"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={confirmImport}
-                  className="flex-[2] bg-emerald-600 text-white px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-emerald-500/20 hover:bg-emerald-700 transition-all active:scale-95"
-                >
-                  Confirm & Import
-                </button>
-              </div>
+      {/* Import Summary Modal */}
+      <EnterpriseModal
+        open={!!importPreviewData}
+        onClose={() => setImportPreviewData(null)}
+        title="SF5 Import Summary"
+        subtitle={importPreviewData?.batchName || ''}
+        size="lg"
+        footer={
+          <>
+            <button onClick={() => setImportPreviewData(null)} className="btn-ghost">Cancel</button>
+            <button onClick={confirmImport} className="btn-success">Confirm &amp; Import</button>
+          </>
+        }
+      >
+        {importPreviewData && (
+          <div className="space-y-4">
+            <div className="border border-slate-200 rounded-md overflow-hidden">
+              <table className="w-full text-xs">
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <td className="px-3 py-2 bg-slate-50 font-semibold text-slate-600 w-44">New Records</td>
+                    <td className="px-3 py-2 font-bold text-emerald-700 tabular-nums">{importPreviewData.newCount}</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 bg-slate-50 font-semibold text-slate-600">Updates Found</td>
+                    <td className="px-3 py-2 font-bold text-blue-700 tabular-nums">{importPreviewData.updateCount}</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 bg-slate-50 font-semibold text-slate-600">Detected Section</td>
+                    <td className="px-3 py-2 font-semibold text-slate-900 uppercase">
+                      {importPreviewData.detectedSection || 'Not Found (Staging)'}
+                    </td>
+                  </tr>
+                  {importPreviewData.summaries && Object.keys(importPreviewData.summaries).length > 0 && (
+                    <tr>
+                      <td className="px-3 py-2 bg-slate-50 font-semibold text-slate-600">Summary Overrides</td>
+                      <td className="px-3 py-2 tabular-nums">
+                        Promoted: <strong>{importPreviewData.summaries.p_t || '0'}</strong> · Conditional:{' '}
+                        <strong>{importPreviewData.summaries.c_t || '0'}</strong> · Retained:{' '}
+                        <strong>{importPreviewData.summaries.r_t || '0'}</strong>
+                      </td>
+                    </tr>
+                  )}
+                  {importPreviewData.parseStats && (
+                    <tr>
+                      <td className="px-3 py-2 bg-slate-50 font-semibold text-slate-600">Parse Log</td>
+                      <td className="px-3 py-2 tabular-nums text-[11px] text-slate-600">
+                        Rows: {importPreviewData.parseStats.totalRows} · Processed: {importPreviewData.parseStats.processedRows} ·
+                        Skip No ID: {importPreviewData.parseStats.skippedNoIdentity} · Skip Aggregate:{' '}
+                        {importPreviewData.parseStats.skippedAggregateRows} · Skip Bad Name:{' '}
+                        {importPreviewData.parseStats.skippedInvalidName}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
+        )}
+      </EnterpriseModal>
+
+      {/* Manual Student Entry Modal */}
+      <EnterpriseModal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Manual Student Entry (SF5)"
+        subtitle="Add or edit learner promotion record"
+        size="lg"
+        footer={
+          <>
+            <button onClick={() => setIsModalOpen(false)} className="btn-ghost">Cancel</button>
+            <button onClick={handleManualSave} className="btn-primary">Save Record</button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="enterprise-label">LRN</label>
+              <input
+                type="text"
+                className="enterprise-input font-mono"
+                value={manualStudent.lrn || ''}
+                onChange={e => setManualStudent({ ...manualStudent, lrn: e.target.value })}
+                placeholder="12-digit LRN"
+              />
+            </div>
+            <div>
+              <label className="enterprise-label">School Year</label>
+              <select
+                className="enterprise-input"
+                value={manualStudent.schoolYear || ''}
+                onChange={e => setManualStudent({ ...manualStudent, schoolYear: e.target.value })}
+              >
+                <option value="2024-2025">2024-2025</option>
+                <option value="2025-2026">2025-2026</option>
+                <option value="2026-2027">2026-2027</option>
+              </select>
+            </div>
+            <div>
+              <label className="enterprise-label">First Name</label>
+              <input
+                type="text"
+                className="enterprise-input"
+                value={manualStudent.firstName || ''}
+                onChange={e => setManualStudent({ ...manualStudent, firstName: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="enterprise-label">Last Name</label>
+              <input
+                type="text"
+                className="enterprise-input"
+                value={manualStudent.lastName || ''}
+                onChange={e => setManualStudent({ ...manualStudent, lastName: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="enterprise-label">Gender</label>
+              <select
+                className="enterprise-input"
+                value={manualStudent.gender || 'Male'}
+                onChange={e => setManualStudent({ ...manualStudent, gender: e.target.value as any })}
+              >
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+            </div>
+            <div>
+              <label className="enterprise-label">Section</label>
+              <select
+                className="enterprise-input"
+                value={manualStudent.sectionId || ''}
+                onChange={e => {
+                  const sec = modalSections.find(s => s.id === e.target.value);
+                  setManualStudent({
+                    ...manualStudent,
+                    sectionId: e.target.value,
+                    gradeLevel: sec?.gradeLevel || manualStudent.gradeLevel,
+                  });
+                }}
+              >
+                <option value="">Select Section</option>
+                {modalSections.map(s => (
+                  <option key={s.id} value={s.id}>{s.gradeLevel} - {s.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="enterprise-label">Prev Section</label>
+              <input
+                type="text"
+                className="enterprise-input"
+                value={manualStudent.previousSection || ''}
+                onChange={e => setManualStudent({ ...manualStudent, previousSection: e.target.value })}
+                placeholder="Optional"
+              />
+            </div>
+          </div>
+
+          {isKinder ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="enterprise-label">Standard Score</label>
+                <input
+                  type="number"
+                  className="enterprise-input"
+                  value={manualStudent.kinderStandardScore || ''}
+                  onChange={e => setManualStudent({ ...manualStudent, kinderStandardScore: e.target.value ? parseInt(e.target.value) : null })}
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Interpretation</label>
+                <input
+                  type="text"
+                  className="enterprise-input uppercase"
+                  value={manualStudent.kinderInterpretation || ''}
+                  onChange={e => setManualStudent({ ...manualStudent, kinderInterpretation: e.target.value.toUpperCase() })}
+                  placeholder="e.g. AD"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Appraisal</label>
+                <select
+                  className="enterprise-input"
+                  value={manualStudent.kinderAppraisal || ''}
+                  onChange={e => setManualStudent({ ...manualStudent, kinderAppraisal: e.target.value })}
+                >
+                  <option value="">Select Appraisal</option>
+                  <option value="GRADE ONE READY">GRADE ONE READY</option>
+                  <option value="Needs Further Intervention">Needs Further Intervention</option>
+                </select>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="enterprise-label">General Average</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="enterprise-input"
+                  value={manualStudent.generalAverage || ''}
+                  onChange={e => setManualStudent({ ...manualStudent, generalAverage: e.target.value ? parseFloat(e.target.value) : null })}
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Action Taken</label>
+                <select
+                  className="enterprise-input"
+                  value={manualStudent.actionTaken || ''}
+                  onChange={e => setManualStudent({ ...manualStudent, actionTaken: e.target.value })}
+                >
+                  <option value="PROMOTED">PROMOTED</option>
+                  <option value="PROMOTED WITH HONORS">PROMOTED WITH HONORS</option>
+                  <option value="CONDITIONALLY PROMOTED">CONDITIONAL</option>
+                  <option value="RETAINED">RETAINED</option>
+                </select>
+              </div>
+              <div>
+                <label className="enterprise-label">Did Not Meet Expectations</label>
+                <input
+                  type="text"
+                  className="enterprise-input"
+                  value={manualStudent.didNotMeetExpectations || ''}
+                  onChange={e => setManualStudent({ ...manualStudent, didNotMeetExpectations: e.target.value })}
+                  placeholder="Learning areas..."
+                />
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </EnterpriseModal>
 
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-white rounded-[2.5rem] max-w-2xl w-full p-8 shadow-2xl animate-in zoom-in-95 duration-300 overflow-y-auto max-h-[90vh]">
-            <div className="flex justify-between items-center mb-8">
-              <h3 className="text-2xl font-black text-gray-900 uppercase italic">Manual Student Entry (SF5)</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+      {/* Import SF5 Files Modal */}
+      <EnterpriseModal
+        open={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        title="Import SF5 Files"
+        subtitle={`SY ${currentSchoolYear} • Auto-detect sections & preserve summaries`}
+        size="xl"
+        footer={
+          <>
+            <button onClick={() => setIsImportModalOpen(false)} className="btn-ghost">Done</button>
+            {unsavedIds.length > 0 && (
+              <button onClick={handleDirectSave} disabled={isSavingAll} className="btn-primary">
+                {isSavingAll ? 'Saving…' : 'Save Imported Data'}
               </button>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">LRN</label>
-                <input
-                  type="text"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.lrn || ''}
-                  onChange={e => setManualStudent({...manualStudent, lrn: e.target.value})}
-                  placeholder="12-digit LRN"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">School Year</label>
-                <select
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.schoolYear || ''}
-                  onChange={e => setManualStudent({...manualStudent, schoolYear: e.target.value})}
-                >
-                  <option value="2024-2025">2024-2025</option>
-                  <option value="2025-2026">2025-2026</option>
-                  <option value="2026-2027">2026-2027</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">First Name</label>
-                <input
-                  type="text"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.firstName || ''}
-                  onChange={e => setManualStudent({...manualStudent, firstName: e.target.value})}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Last Name</label>
-                <input
-                  type="text"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.lastName || ''}
-                  onChange={e => setManualStudent({...manualStudent, lastName: e.target.value})}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Gender</label>
-                <select
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.gender || 'Male'}
-                  onChange={e => setManualStudent({...manualStudent, gender: e.target.value as any})}
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Section</label>
-                <select
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.sectionId || ''}
-                  onChange={e => {
-                    const sec = modalSections.find(s => s.id === e.target.value);
-                    setManualStudent({
-                      ...manualStudent, 
-                      sectionId: e.target.value,
-                      gradeLevel: sec?.gradeLevel || manualStudent.gradeLevel
-                    });
-                  }}
-                >
-                  <option value="">Select Section</option>
-                  {modalSections.map(s => (
-                    <option key={s.id} value={s.id}>{s.gradeLevel} - {s.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Prev Section</label>
-                <input
-                  type="text"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={manualStudent.previousSection || ''}
-                  onChange={e => setManualStudent({...manualStudent, previousSection: e.target.value})}
-                  placeholder="Optional"
-                />
-              </div>
-            </div>
-
-            {isKinder ? (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Summative Assessment Standard Score</label>
-                    <input
-                      type="number"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                      value={manualStudent.kinderStandardScore || ''}
-                      onChange={e => setManualStudent({...manualStudent, kinderStandardScore: e.target.value ? parseInt(e.target.value) : null})}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Interpretation</label>
-                    <input
-                      type="text"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold uppercase"
-                      value={manualStudent.kinderInterpretation || ''}
-                      onChange={e => setManualStudent({...manualStudent, kinderInterpretation: e.target.value.toUpperCase()})}
-                      placeholder="e.g. AD"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1 mt-4">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Appraisal</label>
-                  <select
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                    value={manualStudent.kinderAppraisal || ''}
-                    onChange={e => setManualStudent({...manualStudent, kinderAppraisal: e.target.value})}
-                  >
-                    <option value="">Select Appraisal</option>
-                    <option value="GRADE ONE READY">GRADE ONE READY</option>
-                    <option value="Needs Further Intervention">Needs Further Intervention</option>
-                  </select>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">General Average</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                      value={manualStudent.generalAverage || ''}
-                      onChange={e => setManualStudent({...manualStudent, generalAverage: e.target.value ? parseFloat(e.target.value) : null})}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Action Taken</label>
-                    <select
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                      value={manualStudent.actionTaken || ''}
-                      onChange={e => setManualStudent({...manualStudent, actionTaken: e.target.value})}
-                    >
-                      <option value="PROMOTED">PROMOTED</option>
-                      <option value="PROMOTED WITH HONORS">PROMOTED WITH HONORS</option>
-                      <option value="CONDITIONALLY PROMOTED">CONDITIONAL</option>
-                      <option value="RETAINED">RETAINED</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-1 mt-4">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Did Not Meet Expectations</label>
-                  <input
-                    type="text"
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                    value={manualStudent.didNotMeetExpectations || ''}
-                    onChange={e => setManualStudent({...manualStudent, didNotMeetExpectations: e.target.value})}
-                    placeholder="List learning areas..."
-                  />
-                </div>
-              </>
             )}
-
-            <div className="pt-8 flex gap-4">
-              <button
-                onClick={handleManualSave}
-                className="flex-1 bg-gray-900 text-white rounded-2xl py-4 font-black text-sm uppercase tracking-widest hover:bg-black transition-all shadow-xl shadow-gray-200 active:scale-95"
-              >
-                Save Record
-              </button>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="flex-1 bg-gray-100 text-gray-600 rounded-2xl py-4 font-black text-sm uppercase tracking-widest hover:bg-gray-200 transition-all active:scale-95"
-              >
-                Cancel
-              </button>
-            </div>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 w-full">
+            <button
+              onClick={() => setImportType('STANDARD')}
+              className={`flex-1 py-1.5 rounded text-xs font-semibold transition-colors ${
+                importType === 'STANDARD' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Grade 1–12 (Standard SF5)
+            </button>
+            <button
+              onClick={() => setImportType('KINDER')}
+              className={`flex-1 py-1.5 rounded text-xs font-semibold transition-colors ${
+                importType === 'KINDER' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Kindergarten (SF5-K)
+            </button>
           </div>
-        </div>
-      )}
 
-      {isImportModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 z-50 no-print overflow-y-auto">
-          <div className="bg-white rounded-[2rem] sm:rounded-[2.5rem] max-w-lg w-full p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-300 max-h-[92vh] my-3 sm:my-0 flex flex-col relative overflow-hidden">
-            <div className="flex justify-between items-center mb-6 shrink-0">
-              <h3 className="text-2xl font-black text-gray-900 uppercase italic">Import SF5 Files</h3>
-              <button onClick={() => setIsImportModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 sm:pr-2 custom-scrollbar space-y-6">
-              <div className="flex bg-gray-100 p-1 rounded-2xl shrink-0">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Target Sections */}
+            <div className="border border-slate-200 rounded-md p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  Target Sections ({selectedImportSections.length})
+                </span>
                 <button
-                  onClick={() => setImportType('STANDARD')}
-                  className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${importType === 'STANDARD' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                  onClick={() =>
+                    setSelectedImportSections(
+                      selectedImportSections.length === sections.length ? [] : sections.map(s => s.id)
+                    )
+                  }
+                  className="text-[11px] font-semibold text-blue-600 hover:underline"
                 >
-                  Grade 1-12 (Standard)
-                </button>
-                <button
-                  onClick={() => setImportType('KINDER')}
-                  className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all ${importType === 'KINDER' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-                >
-                  Kindergarten (SF5-K)
+                  {selectedImportSections.length === sections.length ? 'Deselect All' : 'Select All'}
                 </button>
               </div>
-
-              <p className="text-sm text-gray-500 font-bold uppercase tracking-wider">
-                Upload CSV or Excel files. The system will scan for section names and automatically assign students to matching sections selected below.
-              </p>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Target Sections for Auto-Assignment</label>
-                  <div className="flex items-center gap-3">
-                    <span className="text-[9px] font-black text-gray-500 uppercase">{selectedImportSections.length} selected</span>
-                    <button
-                      onClick={() => setSelectedImportSections(
-                        selectedImportSections.length === sections.length ? [] : sections.map(s => s.id)
-                      )}
-                      className="text-[9px] font-black text-blue-600 uppercase hover:underline"
-                    >
-                      {selectedImportSections.length === sections.length ? 'Deselect All' : 'Select All Sections'}
-                    </button>
-                  </div>
-                </div>
-                <input
-                  type="text"
-                  value={targetSectionQuery}
-                  onChange={(e) => setTargetSectionQuery(e.target.value)}
-                  placeholder="Search section (grade or name)"
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white text-[10px] font-bold uppercase"
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-4 bg-gray-50 rounded-2xl border border-gray-100">
-                  {filteredImportSections.map(s => (
-                    <label key={s.id} className="flex items-center gap-2 cursor-pointer group">
-                      <input 
-                        type="checkbox"
-                        checked={selectedImportSections.includes(s.id)}
-                        onChange={e => {
-                          if (e.target.checked) setSelectedImportSections([...selectedImportSections, s.id]);
-                          else setSelectedImportSections(selectedImportSections.filter(id => id !== s.id));
-                        }}
-                        className="w-4 h-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500"
-                      />
-                      <span className="text-[10px] font-bold text-gray-600 uppercase group-hover:text-purple-600 transition-colors">
-                        {s.gradeLevel} - {s.name}
-                      </span>
-                    </label>
-                  ))}
-                  {filteredImportSections.length === 0 && (
-                    <div className="col-span-full text-[10px] font-black text-gray-400 uppercase tracking-widest text-center py-2">
-                      No sections match search
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Previous School Year Mapping (Grade + Section)</label>
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={applySelectedPreviousSections}
-                      type="button"
-                      className="text-[9px] font-black text-blue-600 uppercase hover:underline"
-                    >
-                      Apply Selected
-                    </button>
-                    <button
-                      onClick={useAllPreviousSections}
-                      type="button"
-                      className="text-[9px] font-black text-emerald-600 uppercase hover:underline"
-                    >
-                      Use All Previous Sections
-                    </button>
-                    <button
-                      onClick={addPreviousMapping}
-                      type="button"
-                      className="text-[9px] font-black text-indigo-600 uppercase hover:underline"
-                    >
-                      Add Mapping
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between bg-blue-50 border border-blue-100 rounded-xl px-3 py-2">
-                  <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest">
-                    Previous SY: {getPreviousSchoolYear(currentSchoolYear)}
-                  </span>
-                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-widest">
-                    {previousSectionsLoading ? 'Loading Sections...' : `${previousSYSections.length} Sections Found`}
-                  </span>
-                </div>
-                <div className="space-y-2 p-3 bg-white border border-blue-100 rounded-2xl">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Select Multiple Previous Sections</span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPreviousSectionIds(
-                        selectedPreviousSectionIds.length === previousSYSections.length
-                          ? []
-                          : previousSYSections.map(s => s.id)
-                      )}
-                      className="text-[9px] font-black text-blue-600 uppercase hover:underline"
-                    >
-                      {selectedPreviousSectionIds.length === previousSYSections.length ? 'Deselect All' : 'Select All'}
-                    </button>
-                  </div>
-                  <div className="max-h-28 overflow-y-auto grid grid-cols-1 gap-1 pr-1">
-                    {previousSYSections.map(sec => (
-                      <label key={`prev-ck-${sec.id}`} className="flex items-center gap-2 text-[10px] font-bold text-gray-600 uppercase cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                          checked={selectedPreviousSectionIds.includes(sec.id)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedPreviousSectionIds(prev => [...prev, sec.id]);
-                            } else {
-                              setSelectedPreviousSectionIds(prev => prev.filter(id => id !== sec.id));
-                            }
-                          }}
-                        />
-                        <span>{sec.gradeLevel} - {sec.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-2 max-h-44 overflow-y-auto p-3 bg-indigo-50/40 rounded-2xl border border-indigo-100">
-                  {previousSYMappings.map((map, idx) => (
-                    <div key={map.id} className="grid grid-cols-12 gap-2 items-center">
-                      <div className="col-span-5">
-                        <select
-                          value={
-                            previousSYSections.find(sec =>
-                              normalizeStr(String(sec.gradeLevel)) === normalizeStr(map.previousGradeLevel) &&
-                              normalizeStr(sec.name) === normalizeStr(map.previousSection)
-                            )?.id || ''
-                          }
-                          onChange={e => setMappingFromPreviousSection(map.id, e.target.value)}
-                          className="w-full border border-gray-200 rounded-xl px-2 py-2 bg-white text-[10px] font-bold uppercase"
-                        >
-                          <option value="">Select Previous SY Section</option>
-                          {previousSYSections.map(sec => (
-                            <option key={`${map.id}-prev-${sec.id}`} value={sec.id}>
-                              {sec.gradeLevel} - {sec.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <input
-                          type="text"
-                          value={map.previousSection}
-                          onChange={e => updatePreviousMapping(map.id, 'previousSection', e.target.value.toUpperCase())}
-                          className="w-full border border-gray-200 rounded-xl px-2 py-2 bg-gray-100 text-[10px] font-bold uppercase"
-                          placeholder="Prev Section"
-                          readOnly
-                        />
-                      </div>
-                      <div className="col-span-3">
-                        <select
-                          value={map.targetSectionId}
-                          onChange={e => updatePreviousMapping(map.id, 'targetSectionId', e.target.value)}
-                          className="w-full border border-gray-200 rounded-xl px-2 py-2 bg-white text-[10px] font-bold uppercase"
-                        >
-                          <option value="">Auto Match</option>
-                          {sections.map(s => (
-                            <option key={`${map.id}-${s.id}`} value={s.id}>{s.gradeLevel} - {s.name}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removePreviousMapping(map.id)}
-                        className="col-span-1 text-red-500 hover:text-red-700 text-xs font-black"
-                        title={`Remove mapping ${idx + 1}`}
-                      >
-                        X
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">
-                  Loaded from database: all sections under previous school year. Map these to current sections for accurate SF5 repository archiving.
-                </p>
-              </div>
-              
-              <div className="relative group">
-                <input
-                  type="file"
-                  accept=".csv,.xlsx,.xls"
-                  multiple
-                  onChange={handleSF5FileImport}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                  disabled={importing}
-                />
-                <div className={`border-4 border-dashed rounded-[2rem] p-10 text-center transition-all ${importing ? 'border-purple-400 bg-purple-50/30 animate-pulse' : 'border-gray-100 bg-gray-50/50 group-hover:border-purple-200'}`}>
-                  {importing ? (
-                    <div className="space-y-4">
-                      <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                      <div>
-                        <p className="text-sm font-black text-purple-600 uppercase tracking-widest animate-bounce">Importing Data...</p>
-                        <div className="mt-4 w-full bg-gray-200 rounded-full h-2.5 max-w-xs mx-auto">
-                          <div className="bg-purple-600 h-2.5 rounded-full transition-all duration-300 shadow-lg shadow-purple-200" style={{ width: `${importProgress}%` }}></div>
-                        </div>
-                        <p className="mt-2 text-[10px] font-black text-purple-400 uppercase">{importProgress}% Complete</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="w-16 h-16 bg-purple-100 rounded-2xl flex items-center justify-center mx-auto mb-4 text-purple-600 group-hover:scale-110 transition-transform">
-                        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                      </div>
-                      <p className="text-sm font-black text-gray-400 uppercase tracking-widest">
-                        Drop SF5 Files or Click to Upload
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {importLogs.length > 0 && (
-                <div className="bg-gray-900 rounded-3xl p-6 font-mono text-[10px] space-y-1 max-h-48 overflow-y-auto shadow-inner border border-gray-800">
-                  {importLogs.map((log, i) => (
-                    <div key={i} className={log.type === 'error' ? 'text-red-400' : log.type === 'success' ? 'text-green-400' : 'text-blue-400'}>
-                      <span className="opacity-50">[{new Date().toLocaleTimeString([], { hour12: false })}]</span> {log.msg}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="mt-8 flex gap-3 shrink-0">
-              <button
-                onClick={() => setIsImportModalOpen(false)}
-                className="flex-1 px-4 py-4 bg-gray-100 text-gray-500 rounded-2xl font-black uppercase tracking-widest hover:bg-gray-200 active:scale-95 transition-all"
-              >
-                Done
-              </button>
-              {unsavedIds.length > 0 && (
-                <button
-                  onClick={handleDirectSave}
-                  disabled={isSavingAll}
-                  className="flex-[2] px-4 py-4 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-purple-200 hover:shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-2"
-                >
-                  {isSavingAll ? (
-                    <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                  ) : (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
-                  )}
-                  <span>{isSavingAll ? 'Saving...' : 'Save Imported Data'}</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-      {isSaveModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-white rounded-[2.5rem] max-w-md w-full p-8 shadow-2xl animate-in zoom-in-95 duration-300">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-black text-gray-900 uppercase italic">Save SF5 Records</h3>
-              <button onClick={() => setIsSaveModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            
-            <div className="space-y-4">
-              <p className="text-sm text-gray-500 font-bold uppercase tracking-wider">
-                Select the target Section and School Year to save {sectionStudents.length} records.
-              </p>
-              
-              <div className="flex items-center gap-2 py-2">
-                <input 
-                  type="checkbox" 
-                  id="useManualSec"
-                  checked={useManualSection}
-                  onChange={e => setUseManualSection(e.target.checked)}
-                  className="w-4 h-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500"
-                />
-                <label htmlFor="useManualSec" className="text-xs font-black text-gray-700 uppercase cursor-pointer">
-                  Use Manual Section Name
-                </label>
-              </div>
-
-              {!useManualSection ? (
-                <div className="space-y-1">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Target Section</label>
-                  <select
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                    value={targetSectionId}
-                    onChange={e => setTargetSectionId(e.target.value)}
-                  >
-                    <option value="">Select Section</option>
-                    {targetSections.map(s => (
-                      <option key={s.id} value={s.id}>{s.gradeLevel} - {s.name}</option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Manual Section Name</label>
+              <input
+                type="text"
+                value={targetSectionQuery}
+                onChange={e => setTargetSectionQuery(e.target.value)}
+                placeholder="Search section..."
+                className="enterprise-input"
+              />
+              <div className="max-h-36 overflow-y-auto space-y-1">
+                {filteredImportSections.map(s => (
+                  <label key={s.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                     <input
-                      type="text"
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                      value={manualSectionName}
-                      onChange={e => setManualSectionName(e.target.value.toUpperCase())}
-                      placeholder="e.g. ROSE"
+                      type="checkbox"
+                      checked={selectedImportSections.includes(s.id)}
+                      onChange={e => {
+                        if (e.target.checked) setSelectedImportSections([...selectedImportSections, s.id]);
+                        else setSelectedImportSections(selectedImportSections.filter(id => id !== s.id));
+                      }}
+                      className="rounded border-slate-300 text-blue-600"
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Grade Level</label>
+                    <span>{s.gradeLevel} - {s.name}</span>
+                  </label>
+                ))}
+                {filteredImportSections.length === 0 && (
+                  <p className="text-[11px] text-slate-400 text-center py-2">No sections match search</p>
+                )}
+              </div>
+            </div>
+
+            {/* Previous SY Sections */}
+            <div className="border border-slate-200 rounded-md p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  Prev SY ({getPreviousSchoolYear(currentSchoolYear)})
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={applySelectedPreviousSections} className="text-[11px] font-semibold text-blue-600 hover:underline">
+                    Apply Selected
+                  </button>
+                  <button type="button" onClick={useAllPreviousSections} className="text-[11px] font-semibold text-emerald-700 hover:underline">
+                    Use All
+                  </button>
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                <span>{previousSectionsLoading ? 'Loading sections…' : `${previousSYSections.length} sections found`}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedPreviousSectionIds(
+                      selectedPreviousSectionIds.length === previousSYSections.length ? [] : previousSYSections.map(s => s.id)
+                    )
+                  }
+                  className="text-blue-600 font-semibold hover:underline"
+                >
+                  {selectedPreviousSectionIds.length === previousSYSections.length ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1">
+                {previousSYSections.map(sec => (
+                  <label key={`prev-ck-${sec.id}`} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="rounded border-slate-300 text-blue-600"
+                      checked={selectedPreviousSectionIds.includes(sec.id)}
+                      onChange={e => {
+                        if (e.target.checked) setSelectedPreviousSectionIds(prev => [...prev, sec.id]);
+                        else setSelectedPreviousSectionIds(prev => prev.filter(id => id !== sec.id));
+                      }}
+                    />
+                    <span>{sec.gradeLevel} - {sec.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Mappings Table */}
+          <div className="border border-slate-200 rounded-md overflow-hidden">
+            <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">Section Mappings</span>
+              <button type="button" onClick={addPreviousMapping} className="text-[11px] font-semibold text-blue-600 hover:underline">
+                + Add Mapping
+              </button>
+            </div>
+            <div className="max-h-36 overflow-y-auto divide-y divide-slate-100">
+              {previousSYMappings.map((map, idx) => (
+                <div key={map.id} className="grid grid-cols-12 gap-2 p-2 items-center">
+                  <div className="col-span-5">
                     <select
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                      value={manualGradeLevel}
-                      onChange={e => setManualGradeLevel(e.target.value as GradeLevel)}
+                      value={
+                        previousSYSections.find(
+                          sec =>
+                            normalizeStr(String(sec.gradeLevel)) === normalizeStr(map.previousGradeLevel) &&
+                            normalizeStr(sec.name) === normalizeStr(map.previousSection)
+                        )?.id || ''
+                      }
+                      onChange={e => setMappingFromPreviousSection(map.id, e.target.value)}
+                      className="enterprise-input py-1"
                     >
-                      {Object.values(GradeLevel).map(gl => (
-                        <option key={gl} value={gl}>{gl}</option>
+                      <option value="">Select Previous SY Section</option>
+                      {previousSYSections.map(sec => (
+                        <option key={`${map.id}-prev-${sec.id}`} value={sec.id}>{sec.gradeLevel} - {sec.name}</option>
                       ))}
                     </select>
                   </div>
-                </>
+                  <div className="col-span-3">
+                    <input type="text" value={map.previousSection} readOnly placeholder="Prev Section" className="enterprise-input py-1 bg-slate-50" />
+                  </div>
+                  <div className="col-span-3">
+                    <select value={map.targetSectionId} onChange={e => updatePreviousMapping(map.id, 'targetSectionId', e.target.value)} className="enterprise-input py-1">
+                      <option value="">Auto Match</option>
+                      {sections.map(s => <option key={`${map.id}-${s.id}`} value={s.id}>{s.gradeLevel} - {s.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="col-span-1 text-right">
+                    <button type="button" onClick={() => removePreviousMapping(map.id)} className="text-rose-600 font-bold text-xs px-1.5" title={`Remove mapping ${idx + 1}`}>×</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Dropzone */}
+          <div className="relative">
+            <input
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              multiple
+              onChange={handleSF5FileImport}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+              disabled={importing}
+            />
+            <div className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${importing ? 'border-purple-400 bg-purple-50/40' : 'border-slate-300 bg-slate-50 hover:border-blue-400'}`}>
+              {importing ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-purple-700">Importing SF5 Data… {importProgress}%</p>
+                  <div className="w-full bg-slate-200 rounded-full h-1.5 max-w-xs mx-auto">
+                    <div className="bg-purple-600 h-1.5 rounded-full transition-all" style={{ width: `${importProgress}%` }} />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-xs font-semibold text-slate-700">Drop SF5 CSV/Excel files here or click to browse</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Supports multiple files</p>
+                </div>
               )}
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Target School Year</label>
-                <select
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={targetSY}
-                  onChange={e => setTargetSY(e.target.value)}
-                >
-                  <option value="2024-2025">2024-2025</option>
-                  <option value="2025-2026">2025-2026</option>
-                  <option value="2026-2027">2026-2027</option>
-                </select>
-              </div>
-
-              <div className="pt-4 flex gap-3">
-                <button
-                  onClick={handleCommitSave}
-                  disabled={isSavingAll}
-                  className="flex-1 bg-purple-600 text-white rounded-2xl py-4 font-black text-xs uppercase tracking-widest hover:bg-purple-700 transition-all shadow-xl shadow-purple-200 active:scale-95 disabled:opacity-50"
-                >
-                  {isSavingAll ? 'Saving...' : 'Confirm Save'}
-                </button>
-                <button
-                  onClick={() => setIsSaveModalOpen(false)}
-                  className="flex-1 bg-gray-100 text-gray-600 rounded-2xl py-4 font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all"
-                >
-                  Cancel
-                </button>
-              </div>
             </div>
           </div>
-        </div>
-      )}
 
-      {isPromoteModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-white rounded-[2.5rem] max-w-md w-full p-8 shadow-2xl animate-in zoom-in-95 duration-300">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-black text-gray-900 uppercase italic">
-                {isTransferOnly ? (manualStudent.id ? 'Transfer Student' : 'Batch Transfer to Drafts') : 'Batch Promote to Drafts'}
-              </h3>
-              <button onClick={() => { setIsPromoteModalOpen(false); setManualStudent({}); }} className="text-gray-400 hover:text-gray-600">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+          {importLogs.length > 0 && (
+            <div className="bg-slate-950 rounded-md p-3 font-mono text-[11px] space-y-1 max-h-36 overflow-y-auto">
+              {importLogs.map((log, i) => (
+                <div key={i} className={log.type === 'error' ? 'text-rose-400' : log.type === 'success' ? 'text-emerald-400' : 'text-sky-400'}>
+                  <span className="opacity-50">[{new Date().toLocaleTimeString([], { hour12: false })}]</span> {log.msg}
+                </div>
+              ))}
             </div>
-            
-            <div className="space-y-4">
-              <p className="text-sm text-gray-500 font-bold uppercase tracking-wider">
-                {isTransferOnly 
-                  ? `This will transfer ${manualStudent.id ? `${manualStudent.lastName}, ${manualStudent.firstName}` : `${sectionStudents.length} students`} to the next school year's Drafts Library without changing their current grade level (${manualStudent.id ? manualStudent.gradeLevel : activeSection?.gradeLevel}).`
-                  : `This will transfer ${sectionStudents.length} students to the next school year's Drafts Library. Promoted students will automatically have their grade level incremented.`
-                }
-              </p>
+          )}
+        </div>
+      </EnterpriseModal>
 
-              <div className="space-y-1 mt-4">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Target School Year</label>
-                <select
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-                  value={promoteSY}
-                  onChange={e => setPromoteSY(e.target.value)}
-                >
-                  <option value="2024-2025">2024-2025</option>
-                  <option value="2025-2026">2025-2026</option>
-                  <option value="2026-2027">2026-2027</option>
-                  <option value="2027-2028">2027-2028</option>
-                  <option value="2028-2029">2028-2029</option>
+      {/* Save SF5 Records Modal */}
+      <EnterpriseModal
+        open={isSaveModalOpen}
+        onClose={() => setIsSaveModalOpen(false)}
+        title="Save SF5 Records"
+        subtitle={`Commit ${sectionStudents.length} records to section & school year`}
+        size="md"
+        footer={
+          <>
+            <button onClick={() => setIsSaveModalOpen(false)} className="btn-ghost">Cancel</button>
+            <button onClick={handleCommitSave} disabled={isSavingAll} className="btn-primary">
+              {isSavingAll ? 'Saving…' : 'Confirm Save'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useManualSection}
+              onChange={e => setUseManualSection(e.target.checked)}
+              className="rounded border-slate-300 text-blue-600"
+            />
+            <span>Use Manual Section Name</span>
+          </label>
+
+          {!useManualSection ? (
+            <div>
+              <label className="enterprise-label">Target Section</label>
+              <select className="enterprise-input" value={targetSectionId} onChange={e => setTargetSectionId(e.target.value)}>
+                <option value="">Select Section</option>
+                {targetSections.map(s => <option key={s.id} value={s.id}>{s.gradeLevel} - {s.name}</option>)}
+              </select>
+            </div>
+          ) : (
+            <>
+              <div>
+                <label className="enterprise-label">Manual Section Name</label>
+                <input
+                  type="text"
+                  className="enterprise-input uppercase"
+                  value={manualSectionName}
+                  onChange={e => setManualSectionName(e.target.value.toUpperCase())}
+                  placeholder="e.g. ROSE"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Grade Level</label>
+                <select className="enterprise-input" value={manualGradeLevel} onChange={e => setManualGradeLevel(e.target.value as GradeLevel)}>
+                  {Object.values(GradeLevel).map(gl => <option key={gl} value={gl}>{gl}</option>)}
                 </select>
               </div>
+            </>
+          )}
 
-              <div className="pt-4 flex gap-3">
-                <button
-                  onClick={handlePromoteAllToDrafts}
-                  disabled={isSavingAll}
-                  className={`flex-1 ${isTransferOnly ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200' : 'bg-orange-600 hover:bg-orange-700 shadow-orange-200'} text-white rounded-2xl py-4 font-black text-xs uppercase tracking-widest transition-all shadow-xl active:scale-95 disabled:opacity-50`}
-                >
-                  {isSavingAll ? 'Processing...' : (isTransferOnly ? 'Transfer Now' : 'Promote Now')}
-                </button>
-                <button
-                  onClick={() => setIsPromoteModalOpen(false)}
-                  className="flex-1 bg-gray-100 text-gray-600 rounded-2xl py-4 font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
+          <div>
+            <label className="enterprise-label">Target School Year</label>
+            <select className="enterprise-input" value={targetSY} onChange={e => setTargetSY(e.target.value)}>
+              <option value="2024-2025">2024-2025</option>
+              <option value="2025-2026">2025-2026</option>
+              <option value="2026-2027">2026-2027</option>
+            </select>
           </div>
         </div>
-      )}
+      </EnterpriseModal>
+
+      {/* Promote / Transfer Modal */}
+      <EnterpriseModal
+        open={isPromoteModalOpen}
+        onClose={() => { setIsPromoteModalOpen(false); setManualStudent({}); }}
+        title={isTransferOnly ? (manualStudent.id ? 'Transfer Student' : 'Batch Transfer to Drafts') : 'Batch Promote to Drafts'}
+        size="md"
+        footer={
+          <>
+            <button onClick={() => setIsPromoteModalOpen(false)} className="btn-ghost">Cancel</button>
+            <button onClick={handlePromoteAllToDrafts} disabled={isSavingAll} className="btn-primary">
+              {isSavingAll ? 'Processing…' : isTransferOnly ? 'Transfer Now' : 'Promote Now'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {isTransferOnly
+              ? `Transfers ${manualStudent.id ? `${manualStudent.lastName}, ${manualStudent.firstName}` : `${sectionStudents.length} students`} to the next school year's Drafts Library without changing their grade level.`
+              : `Transfers ${sectionStudents.length} students to the next school year's Drafts Library. Promoted students will automatically advance one grade level.`}
+          </p>
+          <div>
+            <label className="enterprise-label">Target School Year</label>
+            <select className="enterprise-input" value={promoteSY} onChange={e => setPromoteSY(e.target.value)}>
+              <option value="2024-2025">2024-2025</option>
+              <option value="2025-2026">2025-2026</option>
+              <option value="2026-2027">2026-2027</option>
+              <option value="2027-2028">2027-2028</option>
+              <option value="2028-2029">2028-2029</option>
+            </select>
+          </div>
+        </div>
+      </EnterpriseModal>
+
+      {/* Export SF5 Modal */}
+      <EnterpriseModal
+        open={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        title="Export SF5 Records"
+        subtitle={`${activeSection?.gradeLevel} — ${activeSection?.name} · ${sectionStudents.length} students`}
+        size="md"
+        footer={<button onClick={() => setIsExportModalOpen(false)} className="btn-ghost">Cancel</button>}
+      >
+        <div className="divide-y divide-slate-100 border border-slate-200 rounded-md overflow-hidden">
+          <button onClick={handleExportCSV} className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">Export as CSV (.csv)</div>
+              <div className="text-[11px] text-slate-500">Compatible with all spreadsheet apps and re-import</div>
+            </div>
+            <span className="text-xs font-semibold text-emerald-700">Download →</span>
+          </button>
+          <button onClick={handleExportXLSX} className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">Export as Excel (.xlsx)</div>
+              <div className="text-[11px] text-slate-500">Includes school header metadata for Microsoft Excel</div>
+            </div>
+            <span className="text-xs font-semibold text-blue-700">Download →</span>
+          </button>
+          <button onClick={handleExportPDF} className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">Export as PDF (.pdf)</div>
+              <div className="text-[11px] text-slate-500">A4 landscape formatted SF5 table</div>
+            </div>
+            <span className="text-xs font-semibold text-rose-700">Download →</span>
+          </button>
+        </div>
+      </EnterpriseModal>
 
       <style dangerouslySetInnerHTML={{
         __html: `
@@ -3590,81 +3362,8 @@ const SF5Report: React.FC<SF5ReportProps> = ({ schoolYear: currentSchoolYear }) 
             padding: 0 !important;
           }
         }
-      `}} />
-
-      {isExportModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-white rounded-[2.5rem] max-w-md w-full p-8 shadow-2xl animate-in zoom-in-95 duration-300">
-            <div className="flex justify-between items-center mb-6">
-              <div>
-                <h3 className="text-xl font-black text-gray-900 uppercase italic">Export SF5 Records</h3>
-                <p className="text-xs text-gray-400 font-bold mt-1 uppercase tracking-widest">
-                  {activeSection?.gradeLevel} — {activeSection?.name} | {sectionStudents.length} students
-                </p>
-              </div>
-              <button onClick={() => setIsExportModalOpen(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-
-            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
-              Piliin ang format ng file. Pwedeng i-import ang exported file pabalik sa enrollment system sa susunod na school year.
-            </p>
-
-            <div className="space-y-3">
-              <button
-                onClick={handleExportCSV}
-                className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-100 hover:border-emerald-300 hover:bg-emerald-50 transition-all group"
-              >
-                <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 group-hover:scale-110 transition-transform flex-shrink-0">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                </div>
-                <div className="text-left">
-                  <div className="font-black text-gray-800 uppercase text-sm">Export as CSV</div>
-                  <div className="text-[11px] text-gray-400 font-bold mt-0.5">Compatible sa lahat ng spreadsheet apps</div>
-                </div>
-                <svg className="w-5 h-5 text-gray-300 group-hover:text-emerald-500 ml-auto transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </button>
-
-              <button
-                onClick={handleExportXLSX}
-                className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-100 hover:border-green-300 hover:bg-green-50 transition-all group"
-              >
-                <div className="w-12 h-12 rounded-xl bg-green-100 flex items-center justify-center text-green-700 group-hover:scale-110 transition-transform flex-shrink-0">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M3 14h18M10 3v18M14 3v18" /></svg>
-                </div>
-                <div className="text-left">
-                  <div className="font-black text-gray-800 uppercase text-sm">Export as Excel (.xlsx)</div>
-                  <div className="text-[11px] text-gray-400 font-bold mt-0.5">May school header metadata — para sa Microsoft Excel</div>
-                </div>
-                <svg className="w-5 h-5 text-gray-300 group-hover:text-green-500 ml-auto transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </button>
-
-              <button
-                onClick={handleExportPDF}
-                className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-100 hover:border-red-300 hover:bg-red-50 transition-all group"
-              >
-                <div className="w-12 h-12 rounded-xl bg-red-100 flex items-center justify-center text-red-600 group-hover:scale-110 transition-transform flex-shrink-0">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-                </div>
-                <div className="text-left">
-                  <div className="font-black text-gray-800 uppercase text-sm">Export as PDF</div>
-                  <div className="text-[11px] text-gray-400 font-bold mt-0.5">A4 landscape — formatted SF5 table na may header</div>
-                </div>
-                <svg className="w-5 h-5 text-gray-300 group-hover:text-red-500 ml-auto transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </button>
-            </div>
-
-            <button
-              onClick={() => setIsExportModalOpen(false)}
-              className="w-full mt-6 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
+      `,
+      }} />
     </div>
   );
 };

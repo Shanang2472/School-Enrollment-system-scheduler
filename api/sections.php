@@ -10,8 +10,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
 }
 
 require_once 'db.php';
+require_once 'auth_helper.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+if ($method === 'GET') {
+    requireApiUser(['ADMIN', 'ADVISER', 'PRINCIPAL']);
+} else {
+    requireApiUser(['ADMIN', 'PRINCIPAL']);
+}
 
 switch ($method) {
     case 'GET':
@@ -78,6 +84,7 @@ function createSection() {
         $data['shift'] ?? 'AM'
     ]);
 
+    logAuditEvent('CREATE_OR_UPDATE', 'SECTION', $id);
     echo json_encode(['success' => true, 'id' => $id]);
 }
 
@@ -104,6 +111,7 @@ function updateSection() {
         $data['shift'] ?? 'AM'
     ]);
 
+    logAuditEvent('UPDATE', 'SECTION', $data['id']);
     echo json_encode(['success' => true]);
 }
 
@@ -121,6 +129,7 @@ function deleteSection() {
     $stmt = $pdo->prepare("DELETE FROM sections WHERE id=?");
     $stmt->execute([$id]);
 
+    logAuditEvent('DELETE', 'SECTION', $id);
     echo json_encode(['success' => true]);
 }
 ?>

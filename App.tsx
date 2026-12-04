@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { UserRole } from './types';
 import { db } from './db';
@@ -9,29 +8,35 @@ import SectionsPage from './pages/SectionsPage';
 import StudentsPage from './pages/StudentsPage';
 import SF7Report from './pages/SF7Report';
 import SF5Report from './pages/SF5Report';
+import SF1Report from './pages/SF1Report';
+import SF2Report from './pages/SF2Report';
 import SF5Repository from './pages/SF5Repository';
 import SchedulePage from './pages/SchedulePage';
 import ImportPage from './pages/ImportPage';
 import MasterClassListPage from './pages/MasterClassListPage';
 import TeachingLoadPage from './pages/TeachingLoadPage';
+import AcademicManagementPage from './pages/AcademicManagementPage';
 import SystemSettingsPage from './pages/SystemSettingsPage';
 import CertificateOfEnrollmentPage from './pages/CertificateOfEnrollmentPage';
 import LoginPage from './components/LoginPage';
 
-const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  dashboard:      { title: 'Portal Overview',            subtitle: 'School enrollment at a glance' },
-  'master-list':  { title: 'Master Class List',          subtitle: 'Official class rosters' },
-  teachers:       { title: 'Teachers Registry',          subtitle: 'Personnel master file (SF7)' },
-  'teaching-load':{ title: 'Teaching Load Data',         subtitle: 'Faculty assignment records' },
-  schedules:      { title: 'Class Schedules',            subtitle: 'Section timetables & periods' },
-  sections:       { title: 'Sections Management',        subtitle: 'Advisories, rooms & occupancy' },
-  students:       { title: 'Enrollment Master List',     subtitle: 'Student enrollment records' },
-  certificate:    { title: 'Certificate of Enrollment',  subtitle: 'Official enrollment certificates' },
-  'sf5-repo':     { title: 'SF5 Repository',             subtitle: 'Archived school form 5 records' },
-  sf5:            { title: 'Report on Promotion (SF5)',  subtitle: 'Grade promotion & retention data' },
-  sf7:            { title: 'Digital Advisory (SF7)',     subtitle: 'Teacher advisory report' },
-  import:         { title: 'Data Import',                subtitle: 'Bulk SF5 & enrollment import' },
-  settings:       { title: 'System Settings',            subtitle: 'Application configuration' },
+const PAGE_TITLES: Record<string, { title: string; subtitle: string; section: string }> = {
+  dashboard:      { section: 'Overview',        title: 'Operational Dashboard',      subtitle: 'Real-time enrollment, capacity & staffing telemetry' },
+  'master-list':  { section: 'Enrollment',      title: 'Master Class List',          subtitle: 'Official section rosters & gender counts' },
+  teachers:       { section: 'Registry',        title: 'Teachers Registry (SF7)',    subtitle: 'Personnel master file & teaching qualifications' },
+  'teaching-load':{ section: 'Registry',        title: 'Teaching Load Matrix',       subtitle: 'Editable faculty assignment & specialization grid' },
+  academics:      { section: 'Registry',      title: 'Academic Management',        subtitle: 'Curriculum, subject catalog and teacher assignments' },
+  schedules:      { section: 'Registry',        title: 'Class Schedules',            subtitle: 'AM/PM shift matrix, manual entries & teacher loads' },
+  sections:       { section: 'Registry',        title: 'Sections & Advisories',      subtitle: 'Section registry, room allocation & SF5 draft assignment' },
+  students:       { section: 'Enrollment',      title: 'Students Master Registry',   subtitle: 'Enrolled learners, drafts, retention & profiles' },
+  certificate:    { section: 'Enrollment',      title: 'Certificate of Enrollment',  subtitle: 'Generate & print official student certificates' },
+  'sf5-repo':     { section: 'Forms & Data',    title: 'SF5 Digital Repository',     subtitle: 'Archived school form 5 records & cross-year migration' },
+  sf1:            { section: 'Forms & Data',    title: 'School Register (SF1)',      subtitle: 'Official learner profile, address, parents & remarks register' },
+  sf2:            { section: 'Forms & Data',    title: 'Daily Attendance (SF2)',     subtitle: 'Monthly learner attendance, tardiness, dropout causes & ADA summary' },
+  sf5:            { section: 'Forms & Data',    title: 'Report on Promotion (SF5)',  subtitle: 'Grade promotion, retention & SF5-K appraisal console' },
+  sf7:            { section: 'Forms & Data',    title: 'Digital Advisory (SF7)',     subtitle: 'Section advisory & personnel assignment form' },
+  import:         { section: 'Forms & Data',    title: 'Data Import Engine',         subtitle: 'Bulk Excel/CSV ingestion & header auto-discovery' },
+  settings:       { section: 'Forms & Data',    title: 'System Settings',            subtitle: 'Application branding, headers & form templates' },
 };
 
 const App: React.FC = () => {
@@ -47,14 +52,23 @@ const App: React.FC = () => {
   const [systemTagline, setSystemTagline] = useState<string>('Enterprise Management Suite');
   const [systemVersion, setSystemVersion] = useState<string>('v2.0.4-stable');
   const [availableYears, setAvailableYears] = useState<string[]>(['2024-2025', '2025-2026', '2026-2027', '2027-2028']);
+  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; role: string } | null>(null);
 
   useEffect(() => {
     const initializeApp = async () => {
-      const session = localStorage.getItem('school_sync_session');
-      if (session) setIsAuthenticated(true);
+      try {
+        const session = await db.getSession();
+        if (session?.user) {
+          setIsAuthenticated(true);
+          setUserRole(session.user.role as UserRole);
+          setCurrentUser(session.user);
+        }
+      } catch {
+        setIsAuthenticated(false);
+      }
 
       try {
-        const settings = await db.getSettings();
+        const settings = await db.getBranding();
         const get = (key: string) => settings.find((s: any) => s.setting_key === key)?.setting_value;
 
         const name = get('system_name');
@@ -85,19 +99,25 @@ const App: React.FC = () => {
     initializeApp();
   }, []);
 
-  const handleLogin = (username: string) => {
+  const handleLogin = (user: { id: string; username: string; role: string }) => {
     setIsAuthenticated(true);
-    localStorage.setItem('school_sync_session', JSON.stringify({ username, loginTime: new Date().toISOString() }));
+    setCurrentUser(user);
+    setUserRole(user.role as UserRole);
   };
 
   const handleLogout = () => {
     setIsLoggingOut(true);
-    setTimeout(() => {
-      localStorage.removeItem('school_sync_session');
+    setTimeout(async () => {
+      try {
+        await db.logout();
+      } catch (error) {
+        console.error('Failed to end server session:', error);
+      }
+      setCurrentUser(null);
       setIsAuthenticated(false);
       setIsLoggingOut(false);
       setCurrentTab('dashboard');
-    }, 800);
+    }, 500);
   };
 
   const handleYearChange = async (newYear: string) => {
@@ -109,19 +129,17 @@ const App: React.FC = () => {
     }
   };
 
-  /* ── Loading / logout screen ─────────────────────────────────────────── */
   if (isLoading || isLoggingOut) {
     return (
-      <div className="h-screen flex flex-col items-center justify-center bg-gray-50 gap-4">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-gray-400 font-bold text-[10px] tracking-widest uppercase animate-pulse">
-          {isLoggingOut ? 'Ending Session…' : `Loading ${systemShortName}…`}
+      <div className="h-screen flex flex-col items-center justify-center bg-slate-50 gap-3">
+        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+        <p className="text-slate-500 font-semibold text-xs tracking-wider uppercase">
+          {isLoggingOut ? 'Ending Session…' : `Initializing ${systemShortName}…`}
         </p>
       </div>
     );
   }
 
-  /* ── Login screen ─────────────────────────────────────────────────────── */
   if (!isAuthenticated) {
     return (
       <LoginPage
@@ -133,16 +151,18 @@ const App: React.FC = () => {
     );
   }
 
-  /* ── Page content ─────────────────────────────────────────────────────── */
   const renderContent = () => {
     switch (currentTab) {
       case 'dashboard':      return <Dashboard setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
       case 'teachers':       return <TeachersPage />;
       case 'master-list':    return <MasterClassListPage schoolYear={schoolYear} />;
-      case 'teaching-load':  return <TeachingLoadPage />;
+      case 'teaching-load':  return <TeachingLoadPage schoolYear={schoolYear} />;
+      case 'academics':      return <AcademicManagementPage schoolYear={schoolYear} />;
       case 'schedules':      return <SchedulePage setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
       case 'sections':       return <SectionsPage schoolYear={schoolYear} />;
       case 'students':       return <StudentsPage schoolYear={schoolYear} />;
+      case 'sf1':            return <SF1Report schoolYear={schoolYear} />;
+      case 'sf2':            return <SF2Report schoolYear={schoolYear} />;
       case 'sf5':            return <SF5Report schoolYear={schoolYear} />;
       case 'sf5-repo':       return <SF5Repository schoolYear={schoolYear} />;
       case 'sf7':            return <SF7Report schoolYear={schoolYear} />;
@@ -154,13 +174,13 @@ const App: React.FC = () => {
   };
 
   const page = PAGE_TITLES[currentTab] ?? {
+    section: 'Workspace',
     title: currentTab.charAt(0).toUpperCase() + currentTab.slice(1),
     subtitle: 'Management console',
   };
 
   return (
-    <div className="flex h-screen bg-gray-50 overflow-hidden">
-      {/* Sidebar */}
+    <div className="flex h-screen bg-slate-50 overflow-hidden">
       <Sidebar
         currentTab={currentTab}
         setCurrentTab={setCurrentTab}
@@ -175,38 +195,39 @@ const App: React.FC = () => {
         availableYears={availableYears}
       />
 
-      {/* Main area */}
       <main className="flex-1 overflow-y-auto flex flex-col min-w-0">
-        {/* Top Header Bar */}
-        <header className="no-print sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4 pt-16 lg:pt-4">
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight leading-tight truncate animate-in slide-in-from-top duration-300">
-              {page.title}
-            </h1>
-            <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mt-0.5 hidden sm:block">
+        {/* Compact Enterprise Top Bar */}
+        <header className="no-print sticky top-0 z-30 h-12 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-4 mt-12 lg:mt-0 flex-shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="hidden sm:inline-block text-[11px] font-medium text-slate-400">
+              {page.section}
+            </span>
+            <span className="hidden sm:inline-block text-slate-300">/</span>
+            <h1 className="text-sm font-semibold text-slate-900 truncate">{page.title}</h1>
+            <span className="hidden md:inline-block text-xs text-slate-400 truncate border-l border-slate-200 pl-2.5">
               {page.subtitle}
-            </p>
+            </span>
           </div>
 
-          {/* Right side: SY badge + user */}
-          <div className="flex items-center gap-3 flex-shrink-0">
-            <span className="hidden sm:inline-flex items-center text-[10px] font-black text-blue-600 bg-blue-50 border border-blue-100 px-3 py-1.5 rounded-lg tracking-tight uppercase">
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-md tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
               SY {schoolYear}
             </span>
-            <div className="flex items-center gap-2 bg-white border border-gray-100 rounded-2xl px-3 py-2 shadow-sm">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-black text-sm shadow-md shadow-blue-200">
-                A
+            <div className="flex items-center gap-2 border border-slate-200 bg-slate-50 rounded-md px-2 py-1">
+              <div className="w-5 h-5 rounded bg-slate-800 flex items-center justify-center text-white font-semibold text-[11px]">
+                {(currentUser?.username?.charAt(0) || 'U').toUpperCase()}
               </div>
-              <div className="hidden md:block leading-tight">
-                <p className="text-xs font-black text-gray-800">Admin User</p>
-                <p className="text-[9px] text-gray-400 font-medium">System Registrar</p>
+              <div className="hidden md:flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-800">{currentUser?.username || 'User'}</span>
+                <span className="text-[10px] font-medium text-slate-500 uppercase">{userRole}</span>
               </div>
             </div>
           </div>
         </header>
 
-        {/* Page content */}
-        <div className="flex-1 p-4 sm:p-6 lg:p-8 animate-in fade-in zoom-in-98 duration-300">
+        {/* Dense Content Viewport */}
+        <div className="flex-1 p-3 sm:p-4">
           {renderContent()}
         </div>
       </main>

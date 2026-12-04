@@ -1,31 +1,70 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../db';
-import { Student, Section, GradeLevel } from '../types';
+import { Student, Section, GradeLevel, SF1_INDICATORS, computeAgeAsOfFirstFridayJune, countMaxConsecutiveAbsences, getDefaultSF2SchoolDays } from '../types';
+import DataTable, { DataTableColumn } from '../components/DataTable';
+import { EnterpriseModal, KpiStrip, StatusBadge } from '../components/EnterpriseUI';
 
 interface StudentsPageProps {
   schoolYear: string;
 }
 
+const emptyFamily = {
+  fatherName: '',
+  fatherContact: '',
+  motherName: '',
+  motherContact: '',
+  guardianName: '',
+  guardianRelationship: '',
+  guardianContact: '',
+  guardianAddress: '',
+  emergencyContactName: '',
+  emergencyContactNumber: '',
+  emergencyRelationship: '',
+};
+
+const defaultForm = (): Partial<Student> => ({
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  nameExtension: '',
+  lrn: '',
+  gender: 'Male',
+  dateOfBirth: '',
+  placeOfBirth: '',
+  citizenship: 'Filipino',
+  address: '',
+  addressStreet: '',
+  addressBarangay: '',
+  addressCity: '',
+  addressProvince: '',
+  motherTongue: '',
+  ipGroup: '',
+  religion: '',
+  sf1Remarks: '',
+  contactNumber: '',
+  email: '',
+  previousSchool: '',
+  previousGrade: '',
+  gradeLevel: GradeLevel.G1,
+  kinderInterpretation: '',
+  kinderAppraisal: '',
+  enrollmentStatus: 'ENROLLED',
+});
+
 const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
   const [students, setStudents] = useState<Student[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [sf2SummaryMap, setSf2SummaryMap] = useState<Record<string, { absent: number; tardy: number; maxConsec: number }>>({});
+  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState<Partial<Student>>({
-    firstName: '',
-    lastName: '',
-    lrn: '',
-    gender: 'Male',
-    gradeLevel: GradeLevel.G1,
-    kinderInterpretation: '',
-    kinderAppraisal: '',
-    enrollmentStatus: 'ENROLLED'
-  });
+  const [formData, setFormData] = useState<Partial<Student>>(defaultForm());
+  const [familyData, setFamilyData] = useState<any>(emptyFamily);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterGrade, setFilterGrade] = useState<string>('ALL');
   const [filterSection, setFilterSection] = useState<string>('ALL');
-  const [filterStatus, setFilterStatus] = useState<string>('ALL'); // ALL, ENROLLED, DRAFT, RETAINED
+  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [sourceSY, setSourceSY] = useState('');
@@ -40,51 +79,87 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
     return levels[index + 1];
   };
 
-  const filteredStudents = useMemo(() => {
-    return students.filter(s => {
-      const matchesSearch = searchQuery === '' || 
-        `${s.firstName} ${s.lastName}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.lrn.includes(searchQuery);
-      
-      const matchesGrade = filterGrade === 'ALL' || s.gradeLevel === filterGrade;
-      const matchesSection = filterSection === 'ALL' || 
-        (filterSection === 'UNASSIGNED' ? !s.sectionId : s.sectionId === filterSection);
-      
-      const matchesStatus = filterStatus === 'ALL' || 
-        (filterStatus === 'ENROLLED' && s.enrollmentStatus === 'ENROLLED') ||
-        (filterStatus === 'DRAFT' && s.enrollmentStatus === 'DRAFT') ||
-        (filterStatus === 'RETAINED' && s.actionTaken?.toUpperCase().includes('RETAINED'));
-
-      return matchesSearch && matchesGrade && matchesSection && matchesStatus;
-    });
-  }, [students, searchQuery, filterGrade, filterSection, filterStatus]);
-
   useEffect(() => {
     const fetchData = async () => {
-      const [studentsData, sectionsData] = await Promise.all([
-        db.getStudents(schoolYear),
-        db.getSections(schoolYear)
-      ]);
-      setStudents(studentsData);
-      setSections(sectionsData);
+      setLoading(true);
+      try {
+        const now = new Date();
+        const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const defaultDays = getDefaultSF2SchoolDays(curMonthKey);
+        const [studentsData, sectionsData, sf2Data] = await Promise.all([
+          db.getStudents(schoolYear),
+          db.getSections(schoolYear),
+          db.getSF2Summary(schoolYear, curMonthKey),
+        ]);
+        setStudents(studentsData);
+        setSections(sectionsData);
+
+        const attMap: Record<string, { absent: number; tardy: number; maxConsec: number }> = {};
+        (sf2Data || []).forEach((rec: any) => {
+          const days = Array.isArray(rec.schoolDays) && rec.schoolDays.length > 0 ? rec.schoolDays : defaultDays;
+          const codes = rec.dailyCodes || {};
+          let absent = 0;
+          let tardy = 0;
+          days.forEach((d: any) => {
+            if (codes[d.date] === 'A') absent++;
+            else if (codes[d.date] === 'TL' || codes[d.date] === 'TC') tardy++;
+          });
+          attMap[rec.studentId] = {
+            absent,
+            tardy,
+            maxConsec: countMaxConsecutiveAbsences(codes, days),
+          };
+        });
+        setSf2SummaryMap(attMap);
+      } finally {
+        setLoading(false);
+      }
     };
     fetchData();
   }, [schoolYear]);
 
-  const runAutoSectioning = async () => {
-    let unassignedStudents = students.filter(s => s.enrollmentStatus === 'DRAFT' && !s.sectionId);
-    
+  const filteredStudents = useMemo(() => {
+    return students.filter(s => {
+      const matchesGrade = filterGrade === 'ALL' || s.gradeLevel === filterGrade;
+      const matchesSection =
+        filterSection === 'ALL' ||
+        (filterSection === 'UNASSIGNED' ? !s.sectionId : s.sectionId === filterSection);
+
+      const matchesStatus =
+        filterStatus === 'ALL' ||
+        (filterStatus === 'ENROLLED' && s.enrollmentStatus === 'ENROLLED') ||
+        (filterStatus === 'DRAFT' && s.enrollmentStatus === 'DRAFT') ||
+        (filterStatus === 'RETAINED' && s.actionTaken?.toUpperCase().includes('RETAINED')) ||
+        (filterStatus === 'WITHDRAWN' && (s.enrollmentStatus as string) === 'WITHDRAWN');
+
+      return matchesGrade && matchesSection && matchesStatus;
+    });
+  }, [students, filterGrade, filterSection, filterStatus]);
+
+  const kpi = useMemo(() => {
+    const enrolled = students.filter(s => s.enrollmentStatus === 'ENROLLED').length;
+    const drafts = students.filter(s => s.enrollmentStatus === 'DRAFT').length;
+    const retained = students.filter(s => s.actionTaken?.toUpperCase().includes('RETAINED')).length;
+    const male = students.filter(s => s.gender === 'Male').length;
+    const female = students.filter(s => s.gender === 'Female').length;
+    return { total: students.length, enrolled, drafts, retained, male, female };
+  }, [students]);
+
+  const runAutoSectioning = async (targetList?: Student[]) => {
+    const unassignedStudents = targetList
+      ? targetList.filter(s => !s.sectionId)
+      : students.filter(s => s.enrollmentStatus === 'DRAFT' && !s.sectionId);
+
     if (unassignedStudents.length === 0) {
       alert('No unassigned students found.');
       return;
     }
 
-    if (!confirm(`Attempt to automatically assign ${unassignedStudents.length} students based on their grade level and promotion status?`)) return;
+    if (!confirm(`Automatically assign ${unassignedStudents.length} unassigned student(s) based on grade level and capacity?`)) return;
 
-    // Get latest data
     const [latestSections, latestStudents] = await Promise.all([
       db.getSections(schoolYear),
-      db.getStudents(schoolYear)
+      db.getStudents(schoolYear),
     ]);
 
     const sectionsByGrade = latestSections.reduce((acc, section) => {
@@ -98,38 +173,23 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
       currentCounts[s.id] = latestStudents.filter(st => st.sectionId === s.id).length;
     });
 
-    const getNextGL = (current: string): string => {
-      const levels = [
-        GradeLevel.KINDER, GradeLevel.G1, GradeLevel.G2, GradeLevel.G3, 
-        GradeLevel.G4, GradeLevel.G5, GradeLevel.G6, GradeLevel.G7, 
-        GradeLevel.G8, GradeLevel.G9, GradeLevel.G10, GradeLevel.G11, GradeLevel.G12
-      ];
-      const index = levels.indexOf(current as GradeLevel);
-      if (index === -1 || index === levels.length - 1) return current;
-      return levels[index + 1];
-    };
-
     let assignedCount = 0;
     const updatedStudents = [...students];
 
     for (const student of unassignedStudents) {
-      // Use the grade level already assigned to the student for this school year
       const targetGL = student.gradeLevel as string;
-
-      const availableSections = sectionsByGrade[targetGL]?.filter(s =>
-        currentCounts[s.id] < s.capacity
-      ) || [];
+      const availableSections =
+        sectionsByGrade[targetGL]?.filter(s => currentCounts[s.id] < s.capacity) || [];
 
       if (availableSections.length > 0) {
         const bestSection = availableSections.sort((a, b) => currentCounts[a.id] - currentCounts[b.id])[0];
-        
         const idx = updatedStudents.findIndex(s => s.id === student.id);
         if (idx !== -1) {
-          updatedStudents[idx] = { 
-            ...student, 
+          updatedStudents[idx] = {
+            ...student,
             gradeLevel: targetGL as GradeLevel,
-            sectionId: bestSection.id, 
-            enrollmentStatus: 'ENROLLED' 
+            sectionId: bestSection.id,
+            enrollmentStatus: 'ENROLLED',
           };
           currentCounts[bestSection.id]++;
           assignedCount++;
@@ -141,6 +201,7 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
       try {
         await db.saveStudents(updatedStudents);
         setStudents(updatedStudents);
+        setSelectedIds([]);
         alert(`Successfully sectioned ${assignedCount} students. ${unassignedStudents.length - assignedCount} remained unassigned.`);
       } catch (error) {
         console.error('Failed to save students:', error);
@@ -152,33 +213,67 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
   };
 
   const handleSave = async () => {
-    if (!formData.firstName || !formData.lastName || !formData.lrn) return alert('Basic info required');
+    if (!formData.firstName || !formData.lastName || !formData.lrn) {
+      return alert('LRN, First Name, and Last Name are required.');
+    }
 
     const newStudent: Student = {
       id: (formData.id || Date.now().toString()) as string,
       firstName: formData.firstName as string,
+      middleName: formData.middleName || null,
       lastName: formData.lastName as string,
+      nameExtension: formData.nameExtension || null,
       lrn: formData.lrn as string,
       gender: formData.gender as 'Male' | 'Female',
+      dateOfBirth: formData.dateOfBirth || null,
+      placeOfBirth: formData.placeOfBirth || null,
+      citizenship: formData.citizenship || null,
+      address:
+        formData.address ||
+        [formData.addressStreet, formData.addressBarangay, formData.addressCity, formData.addressProvince]
+          .filter(Boolean)
+          .join(', ') ||
+        null,
+      addressStreet: formData.addressStreet || null,
+      addressBarangay: formData.addressBarangay || null,
+      addressCity: formData.addressCity || null,
+      addressProvince: formData.addressProvince || null,
+      motherTongue: formData.motherTongue || null,
+      ipGroup: formData.ipGroup || null,
+      religion: formData.religion || null,
+      sf1Remarks: formData.sf1Remarks || null,
+      contactNumber: formData.contactNumber || null,
+      email: formData.email || null,
+      previousSchool: formData.previousSchool || null,
+      previousGrade: formData.previousGrade || null,
       gradeLevel: formData.gradeLevel as GradeLevel,
       schoolYear: formData.schoolYear || schoolYear,
       sectionId: formData.sectionId || null,
-      enrolledAt: new Date().toISOString(),
+      enrolledAt: formData.enrolledAt || new Date().toISOString(),
       generalAverage: formData.generalAverage ? Number(formData.generalAverage) : null,
       actionTaken: formData.actionTaken || null,
-      // If a section is assigned, the student is ENROLLED; otherwise DRAFT
-      enrollmentStatus: formData.sectionId ? 'ENROLLED' : 'DRAFT',
+      enrollmentStatus:
+        formData.enrollmentStatus === 'WITHDRAWN'
+          ? 'WITHDRAWN'
+          : formData.sectionId
+            ? 'ENROLLED'
+            : 'DRAFT',
     };
 
-    // Update local state optimistically
     const updated = formData.id
-      ? students.map(s => s.id === formData.id ? newStudent : s)
+      ? students.map(s => (s.id === formData.id ? newStudent : s))
       : [...students, newStudent];
     setStudents(updated);
 
     try {
-      // Only save the single changed/new student — never the whole array
-      await db.saveStudents([newStudent]);
+      const saved = await db.saveStudents([newStudent]);
+      const savedId = saved[0]?.id || newStudent.id;
+      await db.saveStudentFamily({ studentId: savedId, ...familyData });
+      setStudents(current =>
+        formData.id
+          ? current.map(s => (s.id === formData.id ? { ...saved[0], id: savedId } : s))
+          : current.map(s => (s.id === newStudent.id ? { ...saved[0], id: savedId } : s))
+      );
       setIsModalOpen(false);
     } catch (error) {
       console.error('Failed to save student:', error);
@@ -187,29 +282,42 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
   };
 
   const deleteStudent = async (id: string) => {
-    if (!confirm('Withdraw student enrollment?')) return;
-    
+    if (!confirm('Record this student as withdrawn instead of permanently deleting the record?')) return;
+    const reason = prompt('Withdrawal reason:', 'Student withdrew');
+    if (!reason) return;
+
     try {
-      await db.deleteStudent(id);
-      setStudents(prev => prev.filter(s => s.id !== id));
+      await db.recordStudentWithdrawal({
+        studentId: id,
+        withdrawalDate: new Date().toISOString().slice(0, 10),
+        reason,
+        remarks: '',
+      });
+      setStudents(prev => prev.map(s => (s.id === id ? { ...s, enrollmentStatus: 'WITHDRAWN' as any } : s)));
     } catch (error) {
-      console.error('Failed to delete student:', error);
-      alert('Failed to delete student. Please try again.');
+      console.error('Failed to withdraw student:', error);
+      alert('Failed to record withdrawal. Please try again.');
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const openStudentProfile = async (student: Student) => {
+    setFormData(student);
+    setFamilyData(emptyFamily);
+    try {
+      const services = await db.getStudentServices(student.id);
+      if (services?.family) setFamilyData({ ...emptyFamily, ...services.family });
+    } catch (error) {
+      console.error('Failed to load student services:', error);
+    }
+    setIsModalOpen(true);
   };
 
   const fetchImportCandidates = async () => {
     if (!sourceSY) return alert('Enter source school year');
     try {
       const data = await db.getStudents(sourceSY);
-      // Filter for students with an action/appraisal who are NOT already in current students list (by LRN)
-      const candidates = data.filter(s => 
-        (s.actionTaken || s.kinderAppraisal) &&
-        !students.some(curr => curr.lrn === s.lrn)
+      const candidates = data.filter(
+        s => (s.actionTaken || s.kinderAppraisal) && !students.some(curr => curr.lrn === s.lrn)
       );
       setImportCandidates(candidates);
       setSelectedCandidates(candidates.map(p => p.id));
@@ -225,23 +333,26 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
     try {
       const studentsToImport = importCandidates.filter(c => selectedCandidates.includes(c.id));
       const newEnrollments: Student[] = studentsToImport.map(s => {
-        const isPromoted = s.kinderAppraisal === 'GRADE ONE READY' || 
-                           (s.actionTaken && (
-                             s.actionTaken.toUpperCase().includes('PROMOTED') || 
-                             s.actionTaken.toUpperCase().includes('CONDITIONAL')
-                           ));
-        
+        const isPromoted =
+          s.kinderAppraisal === 'GRADE ONE READY' ||
+          (s.actionTaken &&
+            (s.actionTaken.toUpperCase().includes('PROMOTED') ||
+              s.actionTaken.toUpperCase().includes('CONDITIONAL')));
+
         return {
           ...s,
           id: `stu-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-          schoolYear: schoolYear, // current SY
+          schoolYear,
           gradeLevel: isPromoted ? getNextGradeLevel(s.gradeLevel) : s.gradeLevel,
-          sectionId: null, // clear section
+          sectionId: null,
           enrolledAt: new Date().toISOString(),
-          generalAverage: null, // reset for new year
+          generalAverage: null,
           actionTaken: null,
           kinderAppraisal: null,
-          previousSection: s.sectionId ? (sections.find(sec => sec.id === s.sectionId)?.name || '') : s.previousSection
+          enrollmentStatus: 'DRAFT',
+          previousSection: s.sectionId
+            ? sections.find(sec => sec.id === s.sectionId)?.name || ''
+            : s.previousSection,
         };
       });
 
@@ -258,367 +369,760 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
     }
   };
 
+  const columns: DataTableColumn<Student>[] = [
+    {
+      id: 'lrn',
+      header: 'LRN',
+      sortValue: s => s.lrn,
+      cell: s => <span className="font-mono text-[11px] font-semibold text-slate-600 tabular-nums">{s.lrn}</span>,
+    },
+    {
+      id: 'name',
+      header: 'Learner Name',
+      sortValue: s => `${s.lastName}, ${s.firstName}`,
+      csvValue: s => `${s.lastName}, ${s.firstName}${s.middleName ? ' ' + s.middleName : ''}`,
+      cell: s => (
+        <div className="min-w-0">
+          <div className="font-semibold text-slate-900 uppercase">
+            {s.lastName}, {s.firstName} {s.middleName ? s.middleName.charAt(0) + '.' : ''}
+          </div>
+          {s.contactNumber && (
+            <div className="text-[10px] text-slate-400 tabular-nums no-print">{s.contactNumber}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'gender',
+      header: 'Sex',
+      align: 'center',
+      sortValue: s => s.gender,
+      cell: s => (
+        <StatusBadge tone={s.gender === 'Male' ? 'blue' : 'red'}>
+          {s.gender === 'Male' ? 'M' : 'F'}
+        </StatusBadge>
+      ),
+    },
+    {
+      id: 'gradeLevel',
+      header: 'Grade',
+      sortValue: s => s.gradeLevel,
+      cell: s => <span className="font-medium text-slate-700 whitespace-nowrap">{s.gradeLevel}</span>,
+    },
+    {
+      id: 'section',
+      header: 'Section / Shift',
+      sortValue: s => sections.find(sec => sec.id === s.sectionId)?.name || 'ZZZ',
+      csvValue: s => {
+        const sec = sections.find(x => x.id === s.sectionId);
+        return sec ? `${sec.name} (${sec.shift})` : 'Unassigned';
+      },
+      cell: s => {
+        const sec = sections.find(x => x.id === s.sectionId);
+        return sec ? (
+          <div className="whitespace-nowrap">
+            <span className="font-semibold text-blue-700">{sec.name}</span>
+            <span className="ml-1.5 text-[10px] text-slate-400">({sec.shift})</span>
+          </div>
+        ) : (
+          <StatusBadge tone="red">Unassigned</StatusBadge>
+        );
+      },
+    },
+    {
+      id: 'previousSection',
+      header: 'Prev. Section',
+      defaultHidden: false,
+      sortValue: s => s.previousSection || '',
+      cell: s => <span className="text-[11px] text-slate-500 uppercase">{s.previousSection || '—'}</span>,
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      align: 'center',
+      sortValue: s => (s.sectionId ? 'Sectioned' : s.enrollmentStatus || 'Pending'),
+      cell: s => {
+        if ((s.enrollmentStatus as string) === 'WITHDRAWN') {
+          return <StatusBadge tone="gray" dot>Withdrawn</StatusBadge>;
+        }
+        return s.sectionId ? (
+          <StatusBadge tone="green" dot>Sectioned</StatusBadge>
+        ) : (
+          <StatusBadge tone="amber" dot>Pending</StatusBadge>
+        );
+      },
+    },
+    {
+      id: 'generalAverage',
+      header: 'Gen. Ave.',
+      align: 'center',
+      sortValue: s => s.generalAverage ?? -1,
+      cell: s => (
+        <span className="tabular-nums font-semibold text-slate-700">
+          {s.generalAverage !== null && s.generalAverage !== undefined ? s.generalAverage : '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'ageJun',
+      header: 'Age (Jun)',
+      defaultHidden: true,
+      align: 'center',
+      sortValue: s => {
+        const age = computeAgeAsOfFirstFridayJune(s.dateOfBirth, s.schoolYear || schoolYear);
+        return typeof age === 'number' ? age : -1;
+      },
+      cell: s => {
+        const age = computeAgeAsOfFirstFridayJune(s.dateOfBirth, s.schoolYear || schoolYear);
+        return <span className="tabular-nums text-slate-700">{age === '' ? '—' : age}</span>;
+      },
+    },
+    {
+      id: 'motherTongue',
+      header: 'Mother Tongue',
+      defaultHidden: true,
+      sortValue: s => s.motherTongue || '',
+      cell: s => <span className="text-xs text-slate-600">{s.motherTongue || '—'}</span>,
+    },
+    {
+      id: 'sf1Remarks',
+      header: 'SF1 Remark',
+      sortValue: s => s.sf1Remarks || '',
+      cell: s => {
+        if (!s.sf1Remarks) return <span className="text-slate-400">—</span>;
+        const code = s.sf1Remarks.split(/[\s:-]/)[0]?.toUpperCase();
+        const isAlert = code === 'DRP' || code === 'T/O' || code === 'LE';
+        return (
+          <span title={s.sf1Remarks}>
+            <StatusBadge tone={isAlert ? 'amber' : 'blue'}>
+              {s.sf1Remarks.length > 22 ? `${s.sf1Remarks.slice(0, 22)}…` : s.sf1Remarks}
+            </StatusBadge>
+          </span>
+        );
+      },
+    },
+    {
+      id: 'sf2Attendance',
+      header: 'SF2 (Month)',
+      defaultHidden: true,
+      align: 'center',
+      sortValue: s => sf2SummaryMap[s.id]?.absent ?? -1,
+      cell: s => {
+        const m = sf2SummaryMap[s.id];
+        if (!m) return <span className="text-slate-400">—</span>;
+        return (
+          <div className="inline-flex items-center gap-1 text-[11px] tabular-nums">
+            <span className={m.absent > 0 ? 'font-bold text-rose-700' : 'text-slate-500'}>{m.absent}A</span>
+            <span className="text-slate-300">/</span>
+            <span className={m.tardy > 0 ? 'font-semibold text-amber-700' : 'text-slate-500'}>{m.tardy}T</span>
+            {m.maxConsec >= 5 && (
+              <StatusBadge tone="red">5d!</StatusBadge>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'actionTaken',
+      header: 'Action Taken',
+      sortValue: s => s.actionTaken || '',
+      cell: s => {
+        if (!s.actionTaken) return <span className="text-slate-400">—</span>;
+        const isRetained = s.actionTaken.toUpperCase().includes('RETAINED');
+        return <StatusBadge tone={isRetained ? 'red' : 'indigo'}>{s.actionTaken}</StatusBadge>;
+      },
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      hideable: false,
+      sortable: false,
+      headerClassName: 'no-print',
+      cellClassName: 'no-print',
+      cell: s => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            onClick={() => openStudentProfile(s)}
+            className="px-2 py-1 rounded text-[11px] font-semibold text-blue-700 hover:bg-blue-50"
+          >
+            Edit
+          </button>
+          <button
+            onClick={() => deleteStudent(s.id)}
+            className="px-2 py-1 rounded text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+          >
+            Withdraw
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 flex-1">
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-            </span>
-            <input
-              type="text"
-              placeholder="Search Name or LRN..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 text-sm font-semibold"
-            />
-          </div>
-          <select
-            value={filterGrade}
-            onChange={e => setFilterGrade(e.target.value)}
-            className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold"
-          >
-            <option value="ALL">All Grades</option>
-            {Object.values(GradeLevel).map(gl => <option key={gl} value={gl}>{gl}</option>)}
-          </select>
-          <select
-            value={filterSection}
-            onChange={e => setFilterSection(e.target.value)}
-            className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold"
-          >
-            <option value="ALL">All Sections</option>
-            <option value="UNASSIGNED">❌ Unassigned</option>
-            {sections.filter(sec => filterGrade === 'ALL' || sec.gradeLevel === filterGrade).map(sec => (
-              <option key={sec.id} value={sec.id}>📖 {sec.name}</option>
-            ))}
-          </select>
-          <select
-            value={filterStatus}
-            onChange={e => setFilterStatus(e.target.value)}
-            className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold"
-          >
-            <option value="ALL">All Status</option>
-            <option value="ENROLLED">✅ Enrolled</option>
-            <option value="DRAFT">📝 Draft/Staging</option>
-            <option value="RETAINED">⚠️ Retained</option>
-          </select>
+    <div className="space-y-3">
+      <KpiStrip
+        items={[
+          { label: 'Total Records', value: kpi.total, sub: `SY ${schoolYear}`, tone: 'neutral' },
+          { label: 'Enrolled', value: kpi.enrolled, sub: `${kpi.male}M · ${kpi.female}F`, tone: 'emerald' },
+          { label: 'Pending Drafts', value: kpi.drafts, sub: 'Awaiting section', tone: kpi.drafts > 0 ? 'amber' : 'emerald' },
+          { label: 'Retained', value: kpi.retained, sub: 'Needs review', tone: kpi.retained > 0 ? 'rose' : 'neutral' },
+        ]}
+      />
+
+      {/* Print Header */}
+      <div className="hidden print:block text-center mb-6">
+        <p className="text-[10px] uppercase font-medium text-gray-500">Republic of the Philippines</p>
+        <p className="text-sm font-bold uppercase tracking-widest text-gray-900">Department of Education</p>
+        <h1 className="text-xl font-black mt-2 uppercase">Enrollment Master Registry</h1>
+        <p className="text-xs font-bold text-gray-600">SY {schoolYear} • Official Student List</p>
+      </div>
+
+      {loading ? (
+        <div className="enterprise-panel p-12 text-center text-xs text-slate-400">Loading student registry…</div>
+      ) : (
+        <DataTable
+          title="Enrollment Master List"
+          subtitle="Searchable, sortable learner registry with multi-row auto-sectioning"
+          data={filteredStudents}
+          columns={columns}
+          getRowId={s => s.id}
+          selectable
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          searchPlaceholder="Search learner name or LRN..."
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchFilter={(s, q) =>
+            `${s.firstName} ${s.lastName} ${s.middleName || ''}`.toLowerCase().includes(q) ||
+            s.lrn.toLowerCase().includes(q) ||
+            (s.previousSection || '').toLowerCase().includes(q)
+          }
+          toolbarLeft={
+            <>
+              <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)} className="enterprise-select">
+                <option value="ALL">All Grades</option>
+                {Object.values(GradeLevel).map(gl => (
+                  <option key={gl} value={gl}>{gl}</option>
+                ))}
+              </select>
+              <select value={filterSection} onChange={e => setFilterSection(e.target.value)} className="enterprise-select">
+                <option value="ALL">All Sections</option>
+                <option value="UNASSIGNED">Unassigned</option>
+                {sections
+                  .filter(sec => filterGrade === 'ALL' || sec.gradeLevel === filterGrade)
+                  .map(sec => (
+                    <option key={sec.id} value={sec.id}>{sec.name}</option>
+                  ))}
+              </select>
+              <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="enterprise-select">
+                <option value="ALL">All Status</option>
+                <option value="ENROLLED">Enrolled</option>
+                <option value="DRAFT">Draft / Staging</option>
+                <option value="RETAINED">Retained</option>
+                <option value="WITHDRAWN">Withdrawn</option>
+              </select>
+            </>
+          }
+          toolbarRight={
+            <>
+              <button onClick={() => window.print()} className="btn-ghost">Print</button>
+              <button onClick={() => setIsImportModalOpen(true)} className="btn-ghost">Import Prev SY</button>
+              <button onClick={() => runAutoSectioning()} className="btn-success">Auto-Section</button>
+              <button
+                onClick={() => {
+                  setFormData(defaultForm());
+                  setFamilyData(emptyFamily);
+                  setIsModalOpen(true);
+                }}
+                className="btn-primary"
+              >
+                + Manual Enroll
+              </button>
+            </>
+          }
+          bulkActions={(rows) => (
+            <button onClick={() => runAutoSectioning(rows)} className="btn-success py-1 px-2.5 text-[11px]">
+              Auto-Section Selected ({rows.filter(r => !r.sectionId).length} unassigned)
+            </button>
+          )}
+          onResetFilters={() => {
+            setSearchQuery('');
+            setFilterGrade('ALL');
+            setFilterSection('ALL');
+            setFilterStatus('ALL');
+          }}
+          csvFilename={`Students_Master_${schoolYear}.csv`}
+          defaultSort={{ id: 'name', dir: 'asc' }}
+        />
+      )}
+
+      {/* Print Signatories */}
+      <div className="hidden print:grid grid-cols-2 gap-20 mt-12 px-4">
+        <div className="text-center">
+          <div className="border-b border-black h-8 mb-2" />
+          <p className="text-[10px] font-black uppercase">Prepared By: School Registrar</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={handlePrint}
-            className="bg-gray-900 text-white px-4 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center space-x-2 hover:bg-black transition-all active:scale-95"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
-            <span>Print List</span>
-          </button>
-          <button
-            onClick={runAutoSectioning}
-            className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center space-x-2 hover:bg-emerald-700 transition-all active:scale-95"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-            <span>Auto-Section</span>
-          </button>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center space-x-2 hover:bg-blue-700 transition-all active:scale-95"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
-            <span>Manual Enroll</span>
-          </button>
+        <div className="text-center">
+          <div className="border-b border-black h-8 mb-2" />
+          <p className="text-[10px] font-black uppercase">Noted By: School Principal</p>
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden print:shadow-none print:border-none print:rounded-none">
-        {/* Print Header */}
-        <div className="hidden print:block text-center mb-10">
-          <p className="text-[10px] uppercase font-medium text-gray-500">Republic of the Philippines</p>
-          <p className="text-sm font-bold uppercase tracking-widest text-gray-900">Department of Education</p>
-          <h1 className="text-xl font-black mt-4 uppercase">Enrollment Master Registry</h1>
-          <p className="text-xs font-bold text-gray-600">SY {schoolYear} • Official Student List</p>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left print:border print:border-black">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-100 print:bg-gray-100 print:text-black print:border-black">
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">LRN</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Student Name</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Grade</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Section / Shift</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Prev. Section</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Status</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Gen. Ave.</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider print:text-black print:border-black">Action Taken</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-400 uppercase tracking-wider text-right no-print">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 print:divide-black">
-              {filteredStudents.map(student => {
-                const section = sections.find(s => s.id === student.sectionId);
-                return (
-                  <tr key={student.id} className="hover:bg-gray-50 transition-colors print:break-inside-avoid">
-                    <td className="px-6 py-4 text-sm font-medium text-gray-500 print:text-black print:border-r print:border-black">{student.lrn}</td>
-                    <td className="px-6 py-4 print:border-r print:border-black">
-                      <div className="text-sm font-bold text-gray-700 print:text-black">{student.lastName}, {student.firstName}</div>
-                      <div className="text-[10px] text-gray-400 uppercase font-semibold no-print">{student.gender}</div>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-gray-600 print:text-black print:border-r print:border-black">{student.gradeLevel}</td>
-                    <td className="px-6 py-4 text-sm print:border-r print:border-black">
-                      {section ? (
-                        <div>
-                          <span className="font-semibold text-blue-600 print:text-black">{section.name}</span>
-                          <span className="ml-2 text-xs text-gray-400 no-print">({section.shift})</span>
-                        </div>
-                      ) : (
-                        <span className="text-rose-500 font-black italic text-[10px] uppercase tracking-widest bg-rose-50 px-2 py-1 rounded-md print:text-black">Unassigned</span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-xs font-bold text-gray-500 print:text-black print:border-r print:border-black italic uppercase">
-                      {student.previousSection || '-'}
-                    </td>
-                    <td className="px-6 py-4 print:border-r print:border-black">
-                      <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${student.sectionId ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'} print:p-0 print:text-black`}>
-                        {student.sectionId ? 'Sectioned' : 'Pending'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-sm font-bold text-gray-600 print:text-black print:border-r print:border-black text-center">
-                      {student.generalAverage !== null && student.generalAverage !== undefined ? student.generalAverage : '-'}
-                    </td>
-                    <td className="px-6 py-4 text-[10px] font-black text-gray-600 print:text-black print:border-r print:border-black uppercase tracking-widest">
-                      {student.actionTaken?.includes('RETAINED') ? (
-                        <span className="text-rose-600 bg-rose-50 px-2 py-1 rounded-md border border-rose-100">{student.actionTaken}</span>
-                      ) : student.actionTaken || '-'}
-                    </td>
-                    <td className="px-6 py-4 text-right space-x-2 no-print">
-                      <button onClick={() => { setFormData(student); setIsModalOpen(true); }} className="text-blue-500 hover:text-blue-700">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                      </button>
-                      <button onClick={() => deleteStudent(student.id)} className="text-red-500 hover:text-red-700">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {filteredStudents.length === 0 && <div className="py-20 text-center text-gray-400">No students enrolled.</div>}
-        </div>
-
-        {/* Print Signatories */}
-        <div className="hidden print:grid grid-cols-2 gap-20 mt-16 px-4">
-          <div className="text-center">
-            <div className="border-b border-black h-8 mb-2"></div>
-            <p className="text-[10px] font-black uppercase">Prepared By: School Registrar</p>
-          </div>
-          <div className="text-center">
-            <div className="border-b border-black h-8 mb-2"></div>
-            <p className="text-[10px] font-black uppercase">Noted By: School Principal</p>
-          </div>
-        </div>
-      </div>
-
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-300">
-            <h3 className="text-xl sm:text-2xl font-black text-gray-900 mb-6 sm:mb-8">{formData.id ? 'Edit Student' : 'New Enrollment'}</h3>
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-500 uppercase">LRN (12 digits)</label>
+      {/* Add / Edit Student Modal */}
+      <EnterpriseModal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={formData.id ? 'Edit Learner Record' : 'Manual Learner Enrollment'}
+        subtitle={`SY ${formData.schoolYear || schoolYear}`}
+        size="xl"
+        footer={
+          <>
+            <button onClick={() => setIsModalOpen(false)} className="btn-ghost">Cancel</button>
+            <button onClick={handleSave} className="btn-primary">
+              {formData.id ? 'Save Changes' : 'Enroll Student'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-5">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700 border-b border-slate-200 pb-1 mb-3">
+              Identity &amp; Placement
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="enterprise-label">LRN (12 digits) *</label>
                 <input
                   type="text"
-                  value={formData.lrn}
+                  value={formData.lrn || ''}
                   onChange={e => setFormData({ ...formData, lrn: e.target.value })}
-                  className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm"
-                  placeholder="e.g., 102938475621"
+                  className="enterprise-input font-mono"
+                  placeholder="102938475621"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-500 uppercase">First Name</label>
-                  <input
-                    type="text"
-                    value={formData.firstName}
-                    onChange={e => setFormData({ ...formData, firstName: e.target.value })}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-500 uppercase">Last Name</label>
-                  <input
-                    type="text"
-                    value={formData.lastName}
-                    onChange={e => setFormData({ ...formData, lastName: e.target.value })}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm"
-                  />
-                </div>
+              <div>
+                <label className="enterprise-label">Grade Level</label>
+                <select
+                  value={formData.gradeLevel}
+                  onChange={e => setFormData({ ...formData, gradeLevel: e.target.value as GradeLevel })}
+                  className="enterprise-input"
+                >
+                  {Object.values(GradeLevel).map(gl => <option key={gl} value={gl}>{gl}</option>)}
+                </select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-500 uppercase">Gender</label>
-                  <select
-                    value={formData.gender}
-                    onChange={e => setFormData({ ...formData, gender: e.target.value as 'Male' | 'Female' })}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all appearance-none text-sm"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-500 uppercase">Grade Level</label>
-                  <select
-                    value={formData.gradeLevel}
-                    onChange={e => setFormData({ ...formData, gradeLevel: e.target.value as GradeLevel })}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all appearance-none text-sm"
-                  >
-                    {Object.values(GradeLevel).map(gl => (
-                      <option key={gl} value={gl}>{gl}</option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label className="enterprise-label">Section Assignment</label>
+                <select
+                  value={formData.sectionId || ''}
+                  onChange={e => setFormData({ ...formData, sectionId: e.target.value })}
+                  className="enterprise-input"
+                >
+                  <option value="">-- Unassigned (Draft) --</option>
+                  {sections.filter(s => s.gradeLevel === formData.gradeLevel).map(s => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.shift})</option>
+                  ))}
+                </select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-500 uppercase">General Average</label>
+              <div>
+                <label className="enterprise-label">First Name *</label>
+                <input
+                  type="text"
+                  value={formData.firstName || ''}
+                  onChange={e => setFormData({ ...formData, firstName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Middle Name</label>
+                <input
+                  type="text"
+                  value={formData.middleName || ''}
+                  onChange={e => setFormData({ ...formData, middleName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Last Name *</label>
+                <input
+                  type="text"
+                  value={formData.lastName || ''}
+                  onChange={e => setFormData({ ...formData, lastName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Extension</label>
+                <input
+                  type="text"
+                  value={formData.nameExtension || ''}
+                  onChange={e => setFormData({ ...formData, nameExtension: e.target.value })}
+                  placeholder="Jr., III"
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Sex</label>
+                <select
+                  value={formData.gender}
+                  onChange={e => setFormData({ ...formData, gender: e.target.value as 'Male' | 'Female' })}
+                  className="enterprise-input"
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </select>
+              </div>
+              <div>
+                <label className="enterprise-label">General Average / Action</label>
+                <div className="flex gap-2">
                   <input
                     type="number"
                     step="0.01"
                     value={formData.generalAverage || ''}
                     onChange={e => setFormData({ ...formData, generalAverage: e.target.value ? parseFloat(e.target.value) : null })}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm"
-                    placeholder="e.g. 85.5"
+                    placeholder="85.5"
+                    className="enterprise-input w-24"
                   />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-500 uppercase">Action Taken</label>
                   <select
                     value={formData.actionTaken || ''}
                     onChange={e => setFormData({ ...formData, actionTaken: e.target.value })}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all appearance-none text-sm"
+                    className="enterprise-input flex-1"
                   >
-                    <option value="">-- Select Action --</option>
+                    <option value="">-- Action --</option>
                     <option value="PROMOTED">PROMOTED</option>
                     <option value="CONDITIONAL">CONDITIONAL</option>
                     <option value="RETAINED">RETAINED</option>
                   </select>
                 </div>
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-gray-500 uppercase">Manual Section Assignment</label>
-                <select
-                  value={formData.sectionId || ''}
-                  onChange={e => setFormData({ ...formData, sectionId: e.target.value })}
-                  className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all appearance-none text-sm"
-                >
-                  <option value="">-- Let System Assign --</option>
-                  {sections.filter(s => s.gradeLevel === formData.gradeLevel).map(s => (
-                    <option key={s.id} value={s.id}>{s.name} ({s.shift})</option>
-                  ))}
-                </select>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-1 mb-3">
+              Personal &amp; Academic History
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="enterprise-label">Date of Birth</label>
+                <input
+                  type="date"
+                  value={formData.dateOfBirth || ''}
+                  onChange={e => setFormData({ ...formData, dateOfBirth: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Place of Birth</label>
+                <input
+                  type="text"
+                  value={formData.placeOfBirth || ''}
+                  onChange={e => setFormData({ ...formData, placeOfBirth: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Citizenship</label>
+                <input
+                  type="text"
+                  value={formData.citizenship || ''}
+                  onChange={e => setFormData({ ...formData, citizenship: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Contact Number</label>
+                <input
+                  type="text"
+                  value={formData.contactNumber || ''}
+                  onChange={e => setFormData({ ...formData, contactNumber: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Previous School</label>
+                <input
+                  type="text"
+                  value={formData.previousSchool || ''}
+                  onChange={e => setFormData({ ...formData, previousSchool: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Previous Grade</label>
+                <input
+                  type="text"
+                  value={formData.previousGrade || ''}
+                  onChange={e => setFormData({ ...formData, previousGrade: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="enterprise-label">Home Address (Full / Summary)</label>
+                <input
+                  type="text"
+                  value={formData.address || ''}
+                  onChange={e => setFormData({ ...formData, address: e.target.value })}
+                  placeholder="Optional single-line summary (auto-composed from SF1 parts if blank)"
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Mother Tongue (SF1)</label>
+                <input
+                  type="text"
+                  value={formData.motherTongue || ''}
+                  onChange={e => setFormData({ ...formData, motherTongue: e.target.value })}
+                  placeholder="e.g. Tagalog"
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">IP / Ethnic Group (SF1)</label>
+                <input
+                  type="text"
+                  value={formData.ipGroup || ''}
+                  onChange={e => setFormData({ ...formData, ipGroup: e.target.value })}
+                  placeholder="e.g. None / Aeta"
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Religion (SF1)</label>
+                <input
+                  type="text"
+                  value={formData.religion || ''}
+                  onChange={e => setFormData({ ...formData, religion: e.target.value })}
+                  placeholder="e.g. Roman Catholic"
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">House # / Street / Purok</label>
+                <input
+                  type="text"
+                  value={formData.addressStreet || ''}
+                  onChange={e => setFormData({ ...formData, addressStreet: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Barangay (SF1)</label>
+                <input
+                  type="text"
+                  value={formData.addressBarangay || ''}
+                  onChange={e => setFormData({ ...formData, addressBarangay: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">City / Municipality (SF1)</label>
+                <input
+                  type="text"
+                  value={formData.addressCity || ''}
+                  onChange={e => setFormData({ ...formData, addressCity: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Province (SF1)</label>
+                <input
+                  type="text"
+                  value={formData.addressProvince || ''}
+                  onChange={e => setFormData({ ...formData, addressProvince: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="enterprise-label">SF1 Remark / Indicator</label>
+                <div className="flex gap-2">
+                  <select
+                    value=""
+                    onChange={e => {
+                      const code = e.target.value;
+                      if (!code) return;
+                      setFormData({
+                        ...formData,
+                        sf1Remarks: formData.sf1Remarks
+                          ? `${code} - ${formData.sf1Remarks}`
+                          : code,
+                      });
+                    }}
+                    className="enterprise-input w-44"
+                  >
+                    <option value="">Insert Indicator…</option>
+                    {SF1_INDICATORS.map(ind => (
+                      <option key={ind.code} value={ind.code}>
+                        {ind.code} — {ind.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={formData.sf1Remarks || ''}
+                    onChange={e => setFormData({ ...formData, sf1Remarks: e.target.value })}
+                    placeholder="e.g. T/I Date: 2025-07-02, LWD, CCT"
+                    className="enterprise-input flex-1"
+                  />
+                </div>
               </div>
             </div>
-            <div className="mt-8 flex justify-end space-x-3">
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="px-6 py-4 text-gray-500 font-bold hover:bg-gray-50 rounded-2xl transition-all"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-blue-500/20 hover:bg-blue-700 active:scale-95 transition-all"
-              >
-                Enroll Student
-              </button>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-1 mb-3">
+              Family &amp; Emergency Contacts
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="enterprise-label">Father&apos;s Name</label>
+                <input
+                  type="text"
+                  value={familyData.fatherName || ''}
+                  onChange={e => setFamilyData({ ...familyData, fatherName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Mother&apos;s Name</label>
+                <input
+                  type="text"
+                  value={familyData.motherName || ''}
+                  onChange={e => setFamilyData({ ...familyData, motherName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Guardian Name</label>
+                <input
+                  type="text"
+                  value={familyData.guardianName || ''}
+                  onChange={e => setFamilyData({ ...familyData, guardianName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Guardian Relationship</label>
+                <input
+                  type="text"
+                  value={familyData.guardianRelationship || ''}
+                  onChange={e => setFamilyData({ ...familyData, guardianRelationship: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Emergency Contact Name</label>
+                <input
+                  type="text"
+                  value={familyData.emergencyContactName || ''}
+                  onChange={e => setFamilyData({ ...familyData, emergencyContactName: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="enterprise-label">Emergency Contact Number</label>
+                <input
+                  type="text"
+                  value={familyData.emergencyContactNumber || ''}
+                  onChange={e => setFamilyData({ ...familyData, emergencyContactNumber: e.target.value })}
+                  className="enterprise-input"
+                />
+              </div>
             </div>
           </div>
         </div>
-      )}
+      </EnterpriseModal>
 
-      {isImportModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-[2.5rem] max-w-2xl w-full p-8 shadow-2xl animate-in zoom-in-95 duration-300">
-            <h3 className="text-2xl font-black text-gray-900 mb-2 uppercase italic">Import Promoted Students</h3>
-            <p className="text-gray-400 text-xs font-bold mb-8 tracking-widest uppercase">Pull records from previous SF5 reports</p>
-            
-            <div className="flex gap-3 mb-8">
-              <input
-                type="text"
-                placeholder="Source SY (e.g. 2023-2024)"
-                value={sourceSY}
-                onChange={e => setSourceSY(e.target.value)}
-                className="flex-1 bg-gray-50 border-2 border-gray-100 rounded-2xl px-5 py-4 font-bold outline-none focus:border-purple-500 transition-all"
-              />
-              <button
-                onClick={fetchImportCandidates}
-                className="bg-purple-600 text-white px-8 py-4 rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-purple-500/20 hover:bg-purple-700 active:scale-95 transition-all"
-              >
-                Scan Records
-              </button>
-            </div>
+      {/* Previous SY Import Modal */}
+      <EnterpriseModal
+        open={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        title="Import Promoted Students from Previous School Year"
+        subtitle={`Target School Year: SY ${schoolYear}`}
+        size="xl"
+        footer={
+          <>
+            <button onClick={() => setIsImportModalOpen(false)} className="btn-ghost">Cancel</button>
+            <button
+              onClick={processImport}
+              disabled={selectedCandidates.length === 0 || importing}
+              className="btn-primary"
+            >
+              {importing ? 'Importing…' : `Import ${selectedCandidates.length} Selected`}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Source School Year (e.g., 2023-2024)"
+              value={sourceSY}
+              onChange={e => setSourceSY(e.target.value)}
+              className="enterprise-input flex-1"
+            />
+            <button onClick={fetchImportCandidates} className="btn-primary">
+              Scan Records
+            </button>
+          </div>
 
-            {importCandidates.length > 0 && (
-              <div className="space-y-4">
-                <div className="flex justify-between items-center px-2">
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                    Found {importCandidates.length} Promoted Students
-                  </p>
-                  <button 
-                    onClick={() => setSelectedCandidates(selectedCandidates.length === importCandidates.length ? [] : importCandidates.map(c => c.id))}
-                    className="text-[10px] font-black text-purple-600 uppercase tracking-widest hover:underline"
-                  >
-                    {selectedCandidates.length === importCandidates.length ? 'Deselect All' : 'Select All'}
-                  </button>
-                </div>
-                <div className="max-h-64 overflow-y-auto border-2 border-gray-50 rounded-2xl divide-y divide-gray-50">
-                  {importCandidates.map(c => (
-                    <div key={c.id} className="p-4 flex items-center gap-4 hover:bg-gray-50 transition-colors">
+          {importCandidates.length > 0 ? (
+            <div className="border border-slate-200 rounded-md overflow-hidden max-h-80 overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th className="p-2.5 w-9">
                       <input
                         type="checkbox"
-                        checked={selectedCandidates.includes(c.id)}
-                        onChange={() => {
-                          setSelectedCandidates(prev => 
-                            prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id]
-                          );
-                        }}
-                        className="w-5 h-5 rounded-lg accent-purple-600"
+                        checked={selectedCandidates.length === importCandidates.length}
+                        onChange={() =>
+                          setSelectedCandidates(
+                            selectedCandidates.length === importCandidates.length
+                              ? []
+                              : importCandidates.map(c => c.id)
+                          )
+                        }
                       />
-                      <div className="flex-1">
-                        <p className="font-bold text-gray-700">{c.lastName}, {c.firstName}</p>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">{c.lrn} • {c.gradeLevel} → {getNextGradeLevel(c.gradeLevel)}</p>
-                      </div>
-                    </div>
+                    </th>
+                    <th className="p-2.5 font-semibold text-slate-500 uppercase text-[11px]">LRN</th>
+                    <th className="p-2.5 font-semibold text-slate-500 uppercase text-[11px]">Name</th>
+                    <th className="p-2.5 font-semibold text-slate-500 uppercase text-[11px]">Promotion Path</th>
+                    <th className="p-2.5 font-semibold text-slate-500 uppercase text-[11px]">Action Taken</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {importCandidates.map(c => (
+                    <tr key={c.id} className="hover:bg-slate-50">
+                      <td className="p-2.5">
+                        <input
+                          type="checkbox"
+                          checked={selectedCandidates.includes(c.id)}
+                          onChange={() =>
+                            setSelectedCandidates(prev =>
+                              prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id]
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="p-2.5 font-mono text-[11px]">{c.lrn}</td>
+                      <td className="p-2.5 font-semibold text-slate-800">{c.lastName}, {c.firstName}</td>
+                      <td className="p-2.5 text-slate-600">{c.gradeLevel} → {getNextGradeLevel(c.gradeLevel)}</td>
+                      <td className="p-2.5">
+                        <StatusBadge tone="indigo">{c.actionTaken || c.kinderAppraisal}</StatusBadge>
+                      </td>
+                    </tr>
                   ))}
-                </div>
-              </div>
-            )}
-
-            {importCandidates.length === 0 && sourceSY && (
-              <div className="py-12 text-center">
-                <p className="text-gray-300 font-black uppercase tracking-widest text-xs italic">No eligible records found or already enrolled.</p>
-              </div>
-            )}
-
-            <div className="mt-10 flex justify-end space-x-3">
-              <button
-                onClick={() => setIsImportModalOpen(false)}
-                className="px-8 py-4 text-gray-500 font-black uppercase tracking-widest hover:bg-gray-50 rounded-2xl transition-all"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={processImport}
-                disabled={selectedCandidates.length === 0 || importing}
-                className="bg-blue-600 text-white px-10 py-4 rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-blue-500/20 hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {importing ? 'Importing...' : `Import ${selectedCandidates.length} Students`}
-              </button>
+                </tbody>
+              </table>
             </div>
-          </div>
+          ) : (
+            <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-md">
+              {sourceSY ? 'No eligible promoted records found or already enrolled.' : 'Enter a source school year and click Scan Records.'}
+            </div>
+          )}
         </div>
-      )}
+      </EnterpriseModal>
 
       <style dangerouslySetInnerHTML={{
         __html: `
@@ -630,7 +1134,8 @@ const StudentsPage: React.FC<StudentsPageProps> = ({ schoolYear }) => {
           th, td { border: 1px solid black !important; color: black !important; }
           div, p, h1, h2, span { color: black !important; }
         }
-      `}} />
+      `,
+      }} />
     </div>
   );
 };

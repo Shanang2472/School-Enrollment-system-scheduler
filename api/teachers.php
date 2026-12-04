@@ -10,8 +10,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
 }
 
 require_once 'db.php';
+require_once 'auth_helper.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+if ($method === 'GET') {
+    requireApiUser(['ADMIN', 'ADVISER', 'PRINCIPAL']);
+} else {
+    requireApiUser(['ADMIN', 'PRINCIPAL']);
+}
 
 switch ($method) {
     case 'GET':
@@ -91,6 +97,7 @@ function createTeacher() {
         $data['dateOfBirth'] ?? null
     ]);
 
+    logAuditEvent('CREATE', 'TEACHER', $id, ['employeeId' => $data['employeeId']]);
     echo json_encode(['success' => true, 'id' => $id]);
 }
 
@@ -133,6 +140,7 @@ function updateTeacher() {
         $data['id']
     ]);
 
+    logAuditEvent('UPDATE', 'TEACHER', $data['id']);
     echo json_encode(['success' => true]);
 }
 
@@ -150,6 +158,7 @@ function deleteTeacher() {
     $stmt = $pdo->prepare("DELETE FROM teachers WHERE id=?");
     $stmt->execute([$id]);
 
+    logAuditEvent('DELETE', 'TEACHER', $id);
     echo json_encode(['success' => true]);
 }
 ?>
