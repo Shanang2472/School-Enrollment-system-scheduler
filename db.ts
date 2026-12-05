@@ -514,6 +514,289 @@ export const db = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-  }
+  },
+
+  // ── Announcements ─────────────────────────────────────────────────────────
+  getAnnouncements: async (schoolYear: string, unreadOnly = false): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ schoolYear });
+      if (unreadOnly) params.set('unreadOnly', '1');
+      return await apiRequest(`/announcements.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  createAnnouncement: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/announcements.php', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  markAnnouncementRead: async (id: string): Promise<void> => {
+    try {
+      await apiRequest('/announcements.php', { method: 'POST', body: JSON.stringify({ action: 'mark_read', id }) });
+    } catch {}
+  },
+
+  deleteAnnouncement: async (id: string): Promise<void> => {
+    await apiRequest(`/announcements.php?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  // ── Library ───────────────────────────────────────────────────────────────
+  getLibraryBooks: async (search?: string, category?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'books' });
+      if (search) params.set('search', search);
+      if (category) params.set('category', category);
+      return await apiRequest(`/library.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  getLibraryTransactions: async (studentId?: string, status?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'transactions' });
+      if (studentId) params.set('studentId', studentId);
+      if (status) params.set('status', status);
+      return await apiRequest(`/library.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  saveLibraryBook: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/library.php', { method: 'POST', body: JSON.stringify({ action: 'save_book', ...payload }) });
+  },
+
+  issueBook: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/library.php', { method: 'POST', body: JSON.stringify({ action: 'issue_book', ...payload }) });
+  },
+
+  returnBook: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/library.php', { method: 'POST', body: JSON.stringify({ action: 'return_book', ...payload }) });
+  },
+
+  // ── Guidance ──────────────────────────────────────────────────────────────
+  getGuidanceRecords: async (studentId?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'records' });
+      if (studentId) params.set('studentId', studentId);
+      return await apiRequest(`/guidance.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  getGuidanceReferrals: async (studentId?: string, status?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'referrals' });
+      if (studentId) params.set('studentId', studentId);
+      if (status) params.set('status', status);
+      return await apiRequest(`/guidance.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  saveGuidanceRecord: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/guidance.php', { method: 'POST', body: JSON.stringify({ action: 'save_record', ...payload }) });
+  },
+
+  saveGuidanceReferral: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/guidance.php', { method: 'POST', body: JSON.stringify({ action: 'save_referral', ...payload }) });
+  },
+
+  // ── Health ────────────────────────────────────────────────────────────────
+  getHealthRecords: async (studentId: string, schoolYear?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'records', studentId });
+      if (schoolYear) params.set('schoolYear', schoolYear);
+      return await apiRequest(`/health.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  getHealthProfile: async (studentId: string): Promise<any> => {
+    try {
+      return await apiRequest(`/health.php?resource=profile&studentId=${encodeURIComponent(studentId)}`);
+    } catch { return null; }
+  },
+
+  getSF8Data: async (schoolYear: string, sectionId?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'sf8', schoolYear });
+      if (sectionId) params.set('sectionId', sectionId);
+      return await apiRequest(`/health.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  saveHealthRecord: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/health.php', { method: 'POST', body: JSON.stringify({ action: 'save_record', ...payload }) });
+  },
+
+  saveSF8Data: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/health.php', { method: 'POST', body: JSON.stringify({ action: 'save_sf8', ...payload }) });
+  },
+
+  // ── Accounting ────────────────────────────────────────────────────────────
+  getFeeTypes: async (schoolYear: string): Promise<any[]> => {
+    try {
+      return await apiRequest(`/accounting.php?resource=fee_types&schoolYear=${encodeURIComponent(schoolYear)}`);
+    } catch { return []; }
+  },
+
+  getStudentAccount: async (studentId: string, schoolYear: string): Promise<any> => {
+    try {
+      return await apiRequest(`/accounting.php?resource=student_account&studentId=${encodeURIComponent(studentId)}&schoolYear=${encodeURIComponent(schoolYear)}`);
+    } catch { return null; }
+  },
+
+  getAccountingSummary: async (schoolYear: string): Promise<any> => {
+    try {
+      return await apiRequest(`/accounting.php?resource=summary&schoolYear=${encodeURIComponent(schoolYear)}`);
+    } catch { return null; }
+  },
+
+  saveFeeType: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/accounting.php', { method: 'POST', body: JSON.stringify({ action: 'save_fee_type', ...payload }) });
+  },
+
+  assessStudent: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/accounting.php', { method: 'POST', body: JSON.stringify({ action: 'assess_student', ...payload }) });
+  },
+
+  postPayment: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/accounting.php', { method: 'POST', body: JSON.stringify({ action: 'post_payment', ...payload }) });
+  },
+
+  getPayments: async (schoolYear: string, studentId?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'payments', schoolYear });
+      if (studentId) params.set('studentId', studentId);
+      return await apiRequest(`/accounting.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  // ── Facilities ────────────────────────────────────────────────────────────
+  getClassrooms: async (): Promise<any[]> => {
+    try { return await apiRequest('/facilities.php?resource=classrooms'); } catch { return []; }
+  },
+
+  getAssets: async (classroomId?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'assets' });
+      if (classroomId) params.set('classroomId', classroomId);
+      return await apiRequest(`/facilities.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  getMaintenanceRequests: async (status?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'requests' });
+      if (status) params.set('status', status);
+      return await apiRequest(`/facilities.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  saveFacility: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/facilities.php', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  // ── Document Requests ─────────────────────────────────────────────────────
+  getDocumentRequests: async (studentId?: string, status?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams();
+      if (studentId) params.set('studentId', studentId);
+      if (status) params.set('status', status);
+      return await apiRequest(`/document_requests.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  submitDocumentRequest: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/document_requests.php', { method: 'POST', body: JSON.stringify({ action: 'submit', ...payload }) });
+  },
+
+  updateDocumentRequestStatus: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/document_requests.php', { method: 'POST', body: JSON.stringify({ action: 'update_status', ...payload }) });
+  },
+
+  // ── Examinations ──────────────────────────────────────────────────────────
+  getExaminations: async (schoolYear: string, sectionId?: string, subjectId?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ schoolYear });
+      if (sectionId) params.set('sectionId', sectionId);
+      if (subjectId) params.set('subjectId', subjectId);
+      return await apiRequest(`/examinations.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  getExamResults: async (examId: string): Promise<any[]> => {
+    try {
+      return await apiRequest(`/examinations.php?resource=results&examId=${encodeURIComponent(examId)}`);
+    } catch { return []; }
+  },
+
+  saveExamination: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/examinations.php', { method: 'POST', body: JSON.stringify({ action: 'save_exam', ...payload }) });
+  },
+
+  saveExamResults: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/examinations.php', { method: 'POST', body: JSON.stringify({ action: 'save_results', ...payload }) });
+  },
+
+  // ── Promotion ─────────────────────────────────────────────────────────────
+  getPromotionSummary: async (schoolYear: string, sectionId: string): Promise<any[]> => {
+    try {
+      return await apiRequest(`/promotion.php?schoolYear=${encodeURIComponent(schoolYear)}&sectionId=${encodeURIComponent(sectionId)}`);
+    } catch { return []; }
+  },
+
+  getPromotionRecords: async (schoolYear: string, gradeLevel?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'records', schoolYear });
+      if (gradeLevel) params.set('gradeLevel', gradeLevel);
+      return await apiRequest(`/promotion.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  savePromotion: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/promotion.php', { method: 'POST', body: JSON.stringify({ action: 'save_promotion', ...payload }) });
+  },
+
+  // ── HR ────────────────────────────────────────────────────────────────────
+  getPersonnelProfiles: async (): Promise<any[]> => {
+    try { return await apiRequest('/hr.php'); } catch { return []; }
+  },
+
+  getLeaveRecords: async (personnelId?: string): Promise<any[]> => {
+    try {
+      const params = new URLSearchParams({ resource: 'leaves' });
+      if (personnelId) params.set('personnelId', personnelId);
+      return await apiRequest(`/hr.php?${params.toString()}`);
+    } catch { return []; }
+  },
+
+  savePersonnelProfile: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/hr.php', { method: 'POST', body: JSON.stringify({ action: 'save_profile', ...payload }) });
+  },
+
+  submitLeaveRequest: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/hr.php', { method: 'POST', body: JSON.stringify({ action: 'submit_leave', ...payload }) });
+  },
+
+  // ── Calendar ──────────────────────────────────────────────────────────────
+  getCalendarEvents: async (schoolYear: string): Promise<any[]> => {
+    try {
+      return await apiRequest(`/calendar.php?schoolYear=${encodeURIComponent(schoolYear)}`);
+    } catch { return []; }
+  },
+
+  saveCalendarEvent: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/calendar.php', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  // ── Analytics ─────────────────────────────────────────────────────────────
+  getAnalytics: async (report: string, schoolYear: string, params?: Record<string, string>): Promise<any> => {
+    try {
+      const qs = new URLSearchParams({ report, schoolYear, ...params });
+      return await apiRequest(`/analytics.php?${qs.toString()}`);
+    } catch { return null; }
+  },
+
+  // ── Parent-student links ──────────────────────────────────────────────────
+  getParentPortal: async (schoolYear: string): Promise<any> => {
+    try {
+      return await apiRequest(`/portal.php?schoolYear=${encodeURIComponent(schoolYear)}`);
+    } catch { return null; }
+  },
 };
 

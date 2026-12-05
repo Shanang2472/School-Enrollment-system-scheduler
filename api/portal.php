@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once 'db.php';
 require_once 'auth_helper.php';
 
-$user = requireApiUser(['STUDENT', 'TEACHER']);
+$user = requireApiUser(['STUDENT', 'TEACHER', 'PARENT', 'ADVISER', 'REGISTRAR', 'ACCOUNTING', 'LIBRARIAN', 'GUIDANCE', 'NURSE', 'HR', 'MAINTENANCE']);
 $schoolYear = trim((string)($_GET['schoolYear'] ?? ''));
 
 try {
@@ -162,6 +162,140 @@ try {
         'advisorySections' => $advisorySections,
     ]);
     exit;
+}
+
+// ── PARENT portal ─────────────────────────────────────────────────────────
+if ($user['role'] === 'PARENT') {
+    // Fetch all linked children
+    $childStmt = $pdo->prepare(
+        "SELECT psl.studentId, psl.relationship,
+                s.firstName, s.middleName, s.lastName, s.lrn, s.gender,
+                s.gradeLevel, s.schoolYear, s.sectionId, s.enrollmentStatus,
+                sec.name AS sectionName, sec.room AS sectionRoom, sec.shift,
+                t.name AS adviserName
+         FROM parent_student_links psl
+         JOIN students s ON s.id = psl.studentId
+         LEFT JOIN sections sec ON sec.id = s.sectionId AND sec.schoolYear = s.schoolYear
+         LEFT JOIN teachers t ON t.id = sec.adviserId
+         WHERE psl.parentUserId = ? AND psl.isActive = 1
+         ORDER BY s.gradeLevel, s.lastName"
+    );
+    $childStmt->execute([$user['id']]);
+    $children = $childStmt->fetchAll();
+
+    $childData = [];
+    foreach ($children as $child) {
+        $sid   = $child['studentId'];
+        $secId = $child['sectionId'];
+
+        // Grades — all quarters
+        $gradeStmt = $pdo->prepare(
+            "SELECT sg.quarter, sg.quarterGrade, sg.remarks,
+                    sub.name AS subjectName, sub.code AS subjectCode, sub.learningArea
+             FROM student_grades sg
+             JOIN subjects sub ON sub.id = sg.subjectId
+             WHERE sg.studentId = ? AND sg.schoolYear = ?
+             ORDER BY sub.name, sg.quarter"
+        );
+        $gradeStmt->execute([$sid, $schoolYear]);
+        $grades = $gradeStmt->fetchAll();
+
+        // Compute general average per subject (average of all quarters recorded)
+        $subjectMap = [];
+        foreach ($grades as $g) {
+            $key = $g['subjectName'];
+            if (!isset($subjectMap[$key])) {
+                $subjectMap[$key] = [
+                    'subjectName' => $g['subjectName'],
+                    'subjectCode' => $g['subjectCode'],
+                    'learningArea' => $g['learningArea'],
+                    'q1' => null, 'q2' => null, 'q3' => null, 'q4' => null,
+                ];
+            }
+            $subjectMap[$key]['q' . $g['quarter']] = $g['quarterGrade'];
+        }
+        // Compute running average
+        foreach ($subjectMap as &$sub) {
+            $qs = array_filter([$sub['q1'], $sub['q2'], $sub['q3'], $sub['q4']], fn($v) => $v !== null);
+            $sub['average'] = count($qs) > 0 ? round(array_sum($qs) / count($qs), 2) : null;
+        }
+
+        // Schedules
+        $schStmt = $pdo->prepare(
+            "SELECT sc.subject, sc.startTime, sc.endTime, sc.days, t.name AS teacherName
+             FROM schedules sc LEFT JOIN teachers t ON t.id = sc.teacherId
+             WHERE sc.sectionId = ? AND sc.schoolYear = ?
+             ORDER BY sc.startTime"
+        );
+        $schStmt->execute([$secId, $schoolYear]);
+
+        // Attendance — full detail
+        $attStmt = $pdo->prepare(
+            "SELECT monthKey, dailyCodes, remarks
+             FROM sf2_attendance_records
+             WHERE studentId = ? AND schoolYear = ?
+             ORDER BY monthKey ASC"
+        );
+        $attStmt->execute([$sid, $schoolYear]);
+        $attRows = $attStmt->fetchAll();
+        foreach ($attRows as &$a) {
+            $a['dailyCodes'] = $a['dailyCodes'] ? json_decode($a['dailyCodes'], true) : [];
+        }
+
+        // Enrollment history
+        $histStmt = $pdo->prepare(
+            "SELECT schoolYear, gradeLevel, status, enrolledAt, previousSchool
+             FROM enrollment_history WHERE studentId = ? ORDER BY schoolYear DESC"
+        );
+        $histStmt->execute([$sid]);
+
+        // Announcements visible to this student's grade level
+        $annStmt = $pdo->prepare(
+            "SELECT a.id, a.title, a.body, a.createdAt, u.username AS postedBy,
+                    EXISTS(SELECT 1 FROM notification_reads nr WHERE nr.announcementId = a.id AND nr.userId = ?) AS isRead
+             FROM announcements a
+             LEFT JOIN users u ON u.id = a.postedBy
+             WHERE a.isActive = 1 AND a.schoolYear = ?
+               AND (a.targetRole IS NULL OR a.targetRole IN ('PARENT','STUDENT'))
+               AND (a.targetGrade IS NULL OR a.targetGrade = ?)
+             ORDER BY a.createdAt DESC LIMIT 20"
+        );
+        $annStmt->execute([$user['id'], $schoolYear, $child['gradeLevel']]);
+
+        // Document requests for this student
+        $docStmt = $pdo->prepare(
+            "SELECT documentType, copies, status, requestDate
+             FROM document_requests WHERE studentId = ? ORDER BY requestDate DESC LIMIT 10"
+        );
+        $docStmt->execute([$sid]);
+
+        $childData[] = [
+            'student'           => $child,
+            'grades'            => array_values($subjectMap),
+            'rawGrades'         => $grades,
+            'schedules'         => $schStmt->fetchAll(),
+            'attendance'        => $attRows,
+            'enrollmentHistory' => $histStmt->fetchAll(),
+            'announcements'     => $annStmt->fetchAll(),
+            'documentRequests'  => $docStmt->fetchAll(),
+        ];
+    }
+
+    echo json_encode(['role' => 'PARENT', 'children' => $childData]);
+    exit;
+}
+
+// ── Fallback for department roles: return basic info ──────────────────────
+echo json_encode([
+    'role'    => $user['role'],
+    'user'    => [
+        'id'       => $user['id'],
+        'username' => $user['username'],
+        'role'     => $user['role'],
+    ],
+]);
+exit;
+
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode(['error' => 'Portal server error: ' . $e->getMessage()]);

@@ -4,7 +4,15 @@ export enum UserRole {
   ADVISER = 'ADVISER',
   PRINCIPAL = 'PRINCIPAL',
   TEACHER = 'TEACHER',
-  STUDENT = 'STUDENT'
+  STUDENT = 'STUDENT',
+  REGISTRAR = 'REGISTRAR',
+  PARENT = 'PARENT',
+  ACCOUNTING = 'ACCOUNTING',
+  LIBRARIAN = 'LIBRARIAN',
+  GUIDANCE = 'GUIDANCE',
+  NURSE = 'NURSE',
+  HR = 'HR',
+  MAINTENANCE = 'MAINTENANCE',
 }
 
 export enum GradeLevel {
@@ -369,7 +377,288 @@ export interface GradePeriodLock {
   approvedAt?: string | null;
 }
 
-// DepEd K-12 Subject Curriculum
+// ── New SIMS entities ──────────────────────────────────────────────────────
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  targetRole?: string | null;
+  targetGrade?: string | null;
+  schoolYear: string;
+  postedBy: string;
+  postedByUsername?: string;
+  isActive: boolean | number;
+  isRead?: boolean;
+  createdAt: string;
+}
+
+export interface LibraryBook {
+  id: string;
+  title: string;
+  author?: string | null;
+  isbn?: string | null;
+  publisher?: string | null;
+  publishedYear?: number | null;
+  category?: string | null;
+  callNumber?: string | null;
+  totalCopies: number;
+  availableCopies: number;
+  isActive: boolean | number;
+}
+
+export interface LibraryTransaction {
+  id: string;
+  bookId: string;
+  bookTitle?: string;
+  author?: string;
+  studentId?: string | null;
+  borrowerName?: string | null;
+  firstName?: string;
+  lastName?: string;
+  borrowedAt: string;
+  dueDate: string;
+  returnedAt?: string | null;
+  status: 'BORROWED' | 'RETURNED' | 'LOST' | 'DAMAGED';
+  remarks?: string | null;
+}
+
+export interface GuidanceRecord {
+  id: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  counselorId: string;
+  counselorName?: string;
+  sessionDate: string;
+  sessionType: 'INDIVIDUAL' | 'GROUP' | 'REFERRAL' | 'PARENT_CONSULT' | 'FOLLOW_UP';
+  concern?: string | null;
+  notes?: string | null;
+  followUpDate?: string | null;
+  isConfidential: boolean | number;
+}
+
+export interface GuidanceReferral {
+  id: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  referredBy: string;
+  referredByName?: string;
+  referredTo: string;
+  counselorName?: string;
+  reason: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  resolution?: string | null;
+  referralDate: string;
+}
+
+export interface HealthRecord {
+  id: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  schoolYear: string;
+  recordDate: string;
+  recordType: 'SCREENING' | 'CLINIC_VISIT' | 'INCIDENT' | 'HEIGHT_WEIGHT' | 'BMI';
+  heightCm?: number | null;
+  weightKg?: number | null;
+  bmi?: number | null;
+  bmiStatus?: string | null;
+  complaint?: string | null;
+  diagnosis?: string | null;
+  treatment?: string | null;
+}
+
+export interface SF8Row {
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  gender?: string;
+  gradeLevel?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  bmi?: number | null;
+  bmiStatus?: string | null;
+  nutritionalStatus?: string | null;
+  vision?: string | null;
+  hearing?: string | null;
+  dentalCaries?: string | null;
+  remarks?: string | null;
+}
+
+export interface FeeType {
+  id: string;
+  name: string;
+  amount: number;
+  gradeLevel?: string | null;
+  schoolYear: string;
+  isRequired: boolean | number;
+  isActive: boolean | number;
+  sortOrder: number;
+}
+
+export interface Payment {
+  id: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  lrn?: string;
+  schoolYear: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: 'CASH' | 'BANK' | 'GCASH' | 'MAYA' | 'CHECK' | 'OTHER';
+  referenceNo?: string | null;
+  receiptNo?: string | null;
+  feeName?: string | null;
+  status: 'POSTED' | 'VOID';
+}
+
+export interface Classroom {
+  id: string;
+  buildingId?: string | null;
+  buildingName?: string;
+  name: string;
+  roomNumber?: string | null;
+  floor?: number | null;
+  capacity: number;
+  roomType: 'CLASSROOM' | 'LABORATORY' | 'LIBRARY' | 'OFFICE' | 'CLINIC' | 'OTHER';
+  isActive: boolean | number;
+}
+
+export interface Asset {
+  id: string;
+  assetCode: string;
+  name: string;
+  category: string;
+  classroomId?: string | null;
+  classroomName?: string;
+  condition: 'GOOD' | 'FAIR' | 'POOR' | 'DISPOSED';
+  quantity: number;
+  purchaseDate?: string | null;
+  purchasePrice?: number | null;
+  serialNumber?: string | null;
+  notes?: string | null;
+}
+
+export interface MaintenanceRequest {
+  id: string;
+  classroomId?: string | null;
+  classroomName?: string;
+  assetId?: string | null;
+  assetName?: string;
+  title: string;
+  description: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  requestedBy: string;
+  requestedByName?: string;
+  assignedTo?: string | null;
+  requestDate: string;
+  completedDate?: string | null;
+}
+
+export interface DocumentRequest {
+  id: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  lrn?: string;
+  requestedBy?: string | null;
+  documentType: string;
+  purpose?: string | null;
+  copies: number;
+  status: 'PENDING' | 'PROCESSING' | 'READY' | 'RELEASED' | 'CANCELLED';
+  requestDate: string;
+  releasedDate?: string | null;
+  processedByName?: string;
+  notes?: string | null;
+}
+
+export interface Examination {
+  id: string;
+  schoolYear: string;
+  gradeLevel: string;
+  sectionId?: string | null;
+  sectionName?: string;
+  subjectId: string;
+  subjectName?: string;
+  subjectCode?: string;
+  quarter: number;
+  examType: 'PERIODICAL' | 'UNIT_TEST' | 'DIAGNOSTIC' | 'FORMATIVE' | 'PERFORMANCE';
+  title: string;
+  examDate?: string | null;
+  duration?: number | null;
+  totalItems: number;
+  totalPoints: number;
+  isPublished: boolean | number;
+  createdByName?: string;
+}
+
+export interface ExamResult {
+  id: string;
+  examinationId: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  gender?: string;
+  score?: number | null;
+  percentage?: number | null;
+  remarks?: string | null;
+}
+
+export interface PromotionRecord {
+  id: string;
+  studentId: string;
+  firstName?: string;
+  lastName?: string;
+  lrn?: string;
+  schoolYear: string;
+  gradeLevel: string;
+  sectionId?: string | null;
+  sectionName?: string;
+  generalAverage?: number | null;
+  action: 'PROMOTED' | 'RETAINED' | 'GRADUATED' | 'TRANSFERRED' | 'DROPPED' | 'COMPLETED';
+  nextGradeLevel?: string | null;
+  remarks?: string | null;
+}
+
+export interface PersonnelProfile {
+  id: string;
+  name?: string;
+  employeeNo?: string | null;
+  position: string;
+  department?: string | null;
+  appointmentType: 'PERMANENT' | 'PROVISIONAL' | 'TEMPORARY' | 'CASUAL' | 'CONTRACTUAL' | 'CO_TERMINUS';
+  employmentStart?: string | null;
+  salaryGrade?: string | null;
+  monthlySalary?: number | null;
+}
+
+export interface LeaveRecord {
+  id: string;
+  personnelId: string;
+  personnelName?: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  daysCount: number;
+  status: 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED';
+  reason?: string | null;
+}
+
+export interface CalendarEvent {
+  id: string;
+  schoolYear: string;
+  title: string;
+  description?: string | null;
+  eventDate: string;
+  endDate?: string | null;
+  eventType: 'HOLIDAY' | 'EXAM' | 'SCHOOL_EVENT' | 'MEETING' | 'SUSPENSION' | 'OTHER';
+  affectsAll: boolean | number;
+}
+
 export const getSubjectsByGradeLevel = (gradeLevel: GradeLevel): Subject[] => {
   const baseSubjects: Subject[] = [
     { name: 'Filipino', code: 'FIL' },

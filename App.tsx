@@ -23,28 +23,61 @@ import AccountManagementPage from './pages/AccountManagementPage';
 import SystemSettingsPage from './pages/SystemSettingsPage';
 import CertificateOfEnrollmentPage from './pages/CertificateOfEnrollmentPage';
 import LoginPage from './components/LoginPage';
+// New SIMS pages
+import ParentPortalPage from './pages/ParentPortalPage';
+import LibraryPage from './pages/LibraryPage';
+import GuidancePage from './pages/GuidancePage';
+import HealthPage from './pages/HealthPage';
+import AccountingPage from './pages/AccountingPage';
+import FacilitiesPage from './pages/FacilitiesPage';
+import ExaminationsPage from './pages/ExaminationsPage';
+import PromotionPage from './pages/PromotionPage';
+import DocumentRequestsPage from './pages/DocumentRequestsPage';
+import AnnouncementsPage from './pages/AnnouncementsPage';
+import CalendarPage from './pages/CalendarPage';
+import AnalyticsPage from './pages/AnalyticsPage';
+import HRPage from './pages/HRPage';
 
 const PAGE_TITLES: Record<string, { title: string; subtitle: string; section: string }> = {
-  dashboard:      { section: 'Overview',        title: 'Operational Dashboard',      subtitle: 'Real-time enrollment, capacity & staffing telemetry' },
-  'master-list':  { section: 'Enrollment',      title: 'Master Class List',          subtitle: 'Official section rosters & gender counts' },
-  teachers:       { section: 'Registry',        title: 'Teachers Registry (SF7)',    subtitle: 'Personnel master file & teaching qualifications' },
-  'teaching-load':{ section: 'Registry',        title: 'Teaching Load Matrix',       subtitle: 'Editable faculty assignment & specialization grid' },
-  academics:      { section: 'Registry',      title: 'Academic Management',        subtitle: 'Curriculum, subject catalog and teacher assignments' },
-  grades:         { section: 'Academics',      title: 'Gradebook',                  subtitle: 'Assessment components, quarter grades and approval workflow' },
-  'student-portal': { section: 'Portal', title: 'Student Portal', subtitle: 'Student schedule, attendance, grades and enrollment records' },
-  'teacher-portal': { section: 'Portal', title: 'Teacher Portal', subtitle: 'Teaching schedule, assignments and advisory sections' },
-  accounts:       { section: 'Administration', title: 'Portal Accounts', subtitle: 'Create and manage student and teacher accounts' },
-  schedules:      { section: 'Registry',        title: 'Class Schedules',            subtitle: 'AM/PM shift matrix, manual entries & teacher loads' },
-  sections:       { section: 'Registry',        title: 'Sections & Advisories',      subtitle: 'Section registry, room allocation & SF5 draft assignment' },
-  students:       { section: 'Enrollment',      title: 'Students Master Registry',   subtitle: 'Enrolled learners, drafts, retention & profiles' },
-  certificate:    { section: 'Enrollment',      title: 'Certificate of Enrollment',  subtitle: 'Generate & print official student certificates' },
-  'sf5-repo':     { section: 'Forms & Data',    title: 'SF5 Digital Repository',     subtitle: 'Archived school form 5 records & cross-year migration' },
-  sf1:            { section: 'Forms & Data',    title: 'School Register (SF1)',      subtitle: 'Official learner profile, address, parents & remarks register' },
-  sf2:            { section: 'Forms & Data',    title: 'Daily Attendance (SF2)',     subtitle: 'Monthly learner attendance, tardiness, dropout causes & ADA summary' },
-  sf5:            { section: 'Forms & Data',    title: 'Report on Promotion (SF5)',  subtitle: 'Grade promotion, retention & SF5-K appraisal console' },
-  sf7:            { section: 'Forms & Data',    title: 'Digital Advisory (SF7)',     subtitle: 'Section advisory & personnel assignment form' },
-  import:         { section: 'Forms & Data',    title: 'Data Import Engine',         subtitle: 'Bulk Excel/CSV ingestion & header auto-discovery' },
-  settings:       { section: 'Forms & Data',    title: 'System Settings',            subtitle: 'Application branding, headers & form templates' },
+  dashboard:            { section: 'Overview',              title: 'Operational Dashboard',       subtitle: 'Real-time enrollment, capacity & staffing telemetry' },
+  analytics:            { section: 'Overview',              title: 'Analytics & Reports',          subtitle: 'Institutional metrics, grade performance, and trend data' },
+  announcements:        { section: 'Overview',              title: 'Announcements',                subtitle: 'School-wide notices and department announcements' },
+  calendar:             { section: 'Overview',              title: 'School Calendar',              subtitle: 'Academic calendar, holidays, and scheduled events' },
+  'master-list':        { section: 'Enrollment',            title: 'Master Class List',            subtitle: 'Official section rosters & gender counts' },
+  teachers:             { section: 'Registry',              title: 'Teachers Registry (SF7)',      subtitle: 'Personnel master file & teaching qualifications' },
+  'teaching-load':      { section: 'Registry',              title: 'Teaching Load Matrix',         subtitle: 'Editable faculty assignment & specialization grid' },
+  academics:            { section: 'Registry',              title: 'Academic Management',          subtitle: 'Curriculum, subject catalog and teacher assignments' },
+  grades:               { section: 'Academics',             title: 'Gradebook',                    subtitle: 'Assessment components, quarter grades and approval workflow' },
+  examinations:         { section: 'Academic Operations',   title: 'Examinations',                 subtitle: 'Exam creation, scheduling, and results recording' },
+  promotion:            { section: 'Academic Operations',   title: 'Promotion / EOSY',             subtitle: 'End-of-year promotion, retention, and completion records' },
+  'document-requests':  { section: 'Academic Operations',   title: 'Document Requests',            subtitle: 'Student document request workflow and status tracking' },
+  'student-portal':     { section: 'Portal',                title: 'Student Portal',               subtitle: 'Student schedule, attendance, grades and enrollment records' },
+  'teacher-portal':     { section: 'Portal',                title: 'Teacher Portal',               subtitle: 'Teaching schedule, assignments and advisory sections' },
+  'parent-portal':      { section: 'Portal',                title: 'Parent / Guardian Portal',     subtitle: 'Monitor children\'s grades, attendance, and schedule' },
+  'library-portal':     { section: 'Portal',                title: 'Library Management',           subtitle: 'Book catalog, issuance, returns, and borrowing records' },
+  'guidance-portal':    { section: 'Portal',                title: 'Guidance & Counseling',        subtitle: 'Session records, referrals, and intervention tracking' },
+  'health-portal':      { section: 'Portal',                title: 'Health & Clinic',              subtitle: 'Student health profiles, clinic visits, and SF8 records' },
+  'accounting-portal':  { section: 'Portal',                title: 'Accounting & Finance',         subtitle: 'Billing, payments, collections, and financial reports' },
+  'hr-portal':          { section: 'Portal',                title: 'HR / Personnel',               subtitle: 'Personnel profiles, leave records, and staffing data' },
+  'maintenance-portal': { section: 'Portal',                title: 'Facilities & Assets',          subtitle: 'Classrooms, inventory, and maintenance requests' },
+  accounts:             { section: 'Administration',        title: 'Portal Accounts',              subtitle: 'Create and manage student and teacher accounts' },
+  schedules:            { section: 'Registry',              title: 'Class Schedules',              subtitle: 'AM/PM shift matrix, manual entries & teacher loads' },
+  sections:             { section: 'Registry',              title: 'Sections & Advisories',        subtitle: 'Section registry, room allocation & SF5 draft assignment' },
+  students:             { section: 'Enrollment',            title: 'Students Master Registry',     subtitle: 'Enrolled learners, drafts, retention & profiles' },
+  certificate:          { section: 'Enrollment',            title: 'Certificate of Enrollment',    subtitle: 'Generate & print official student certificates' },
+  'sf5-repo':           { section: 'Forms & Data',          title: 'SF5 Digital Repository',       subtitle: 'Archived school form 5 records & cross-year migration' },
+  sf1:                  { section: 'Forms & Data',          title: 'School Register (SF1)',        subtitle: 'Official learner profile, address, parents & remarks register' },
+  sf2:                  { section: 'Forms & Data',          title: 'Daily Attendance (SF2)',       subtitle: 'Monthly learner attendance, tardiness, dropout causes & ADA summary' },
+  sf5:                  { section: 'Forms & Data',          title: 'Report on Promotion (SF5)',    subtitle: 'Grade promotion, retention & SF5-K appraisal console' },
+  sf7:                  { section: 'Forms & Data',          title: 'Digital Advisory (SF7)',       subtitle: 'Section advisory & personnel assignment form' },
+  import:               { section: 'Forms & Data',          title: 'Data Import Engine',           subtitle: 'Bulk Excel/CSV ingestion & header auto-discovery' },
+  settings:             { section: 'Administration',        title: 'System Settings',              subtitle: 'Application branding, headers & form templates' },
+  library:              { section: 'Support Services',      title: 'Library',                      subtitle: 'Book catalog, borrowing, and returns management' },
+  guidance:             { section: 'Support Services',      title: 'Guidance & Counseling',        subtitle: 'Counseling session records and referral management' },
+  health:               { section: 'Support Services',      title: 'Health & Clinic',              subtitle: 'Student health records, screenings, and SF8 data' },
+  accounting:           { section: 'Support Services',      title: 'Accounting',                   subtitle: 'Fee types, billing, payment posting, and collection reports' },
+  hr:                   { section: 'Support Services',      title: 'HR / Personnel',               subtitle: 'Personnel management, leave records, and profiles' },
+  facilities:           { section: 'Support Services',      title: 'Facilities & Assets',          subtitle: 'Classrooms, assets inventory, and maintenance requests' },
 };
 
 const App: React.FC = () => {
@@ -72,6 +105,13 @@ const App: React.FC = () => {
           setCurrentUser(session.user);
           if (session.user.role === 'STUDENT') setCurrentTab('student-portal');
           if (session.user.role === 'TEACHER') setCurrentTab('teacher-portal');
+          if (session.user.role === 'PARENT')  setCurrentTab('parent-portal');
+          if (session.user.role === 'LIBRARIAN')   setCurrentTab('library-portal');
+          if (session.user.role === 'GUIDANCE')    setCurrentTab('guidance-portal');
+          if (session.user.role === 'NURSE')       setCurrentTab('health-portal');
+          if (session.user.role === 'ACCOUNTING')  setCurrentTab('accounting-portal');
+          if (session.user.role === 'HR')          setCurrentTab('hr-portal');
+          if (session.user.role === 'MAINTENANCE') setCurrentTab('maintenance-portal');
         }
       } catch {
         setIsAuthenticated(false);
@@ -114,7 +154,15 @@ const App: React.FC = () => {
     setCurrentUser(user);
     setUserRole(user.role as UserRole);
     if (user.role === 'STUDENT') setCurrentTab('student-portal');
-    if (user.role === 'TEACHER') setCurrentTab('teacher-portal');
+    else if (user.role === 'TEACHER') setCurrentTab('teacher-portal');
+    else if (user.role === 'PARENT')  setCurrentTab('parent-portal');
+    else if (user.role === 'LIBRARIAN')   setCurrentTab('library-portal');
+    else if (user.role === 'GUIDANCE')    setCurrentTab('guidance-portal');
+    else if (user.role === 'NURSE')       setCurrentTab('health-portal');
+    else if (user.role === 'ACCOUNTING')  setCurrentTab('accounting-portal');
+    else if (user.role === 'HR')          setCurrentTab('hr-portal');
+    else if (user.role === 'MAINTENANCE') setCurrentTab('maintenance-portal');
+    else setCurrentTab('dashboard');
   };
 
   const handleLogout = () => {
@@ -165,27 +213,47 @@ const App: React.FC = () => {
 
   const renderContent = () => {
     switch (currentTab) {
-      case 'dashboard':      return <Dashboard setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
-      case 'teachers':       return <TeachersPage />;
-      case 'master-list':    return <MasterClassListPage schoolYear={schoolYear} />;
-      case 'teaching-load':  return <TeachingLoadPage schoolYear={schoolYear} />;
-      case 'academics':      return <AcademicManagementPage schoolYear={schoolYear} />;
-      case 'grades':         return <GradebookPage schoolYear={schoolYear} />;
-      case 'student-portal': return <StudentPortalPage schoolYear={schoolYear} />;
-      case 'teacher-portal': return <TeacherPortalPage schoolYear={schoolYear} />;
-      case 'accounts':       return <AccountManagementPage />;
-      case 'schedules':      return <SchedulePage setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
-      case 'sections':       return <SectionsPage schoolYear={schoolYear} />;
-      case 'students':       return <StudentsPage schoolYear={schoolYear} />;
-      case 'sf1':            return <SF1Report schoolYear={schoolYear} />;
-      case 'sf2':            return <SF2Report schoolYear={schoolYear} />;
-      case 'sf5':            return <SF5Report schoolYear={schoolYear} />;
-      case 'sf5-repo':       return <SF5Repository schoolYear={schoolYear} />;
-      case 'sf7':            return <SF7Report schoolYear={schoolYear} />;
-      case 'import':         return <ImportPage schoolYear={schoolYear} />;
-      case 'settings':       return <SystemSettingsPage />;
-      case 'certificate':    return <CertificateOfEnrollmentPage schoolYear={schoolYear} />;
-      default:               return <Dashboard setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
+      case 'dashboard':          return <Dashboard setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
+      case 'teachers':           return <TeachersPage />;
+      case 'master-list':        return <MasterClassListPage schoolYear={schoolYear} />;
+      case 'teaching-load':      return <TeachingLoadPage schoolYear={schoolYear} />;
+      case 'academics':          return <AcademicManagementPage schoolYear={schoolYear} />;
+      case 'grades':             return <GradebookPage schoolYear={schoolYear} />;
+      case 'student-portal':     return <StudentPortalPage schoolYear={schoolYear} />;
+      case 'teacher-portal':     return <TeacherPortalPage schoolYear={schoolYear} />;
+      case 'parent-portal':      return <ParentPortalPage schoolYear={schoolYear} />;
+      case 'library-portal':     return <LibraryPage />;
+      case 'guidance-portal':    return <GuidancePage />;
+      case 'health-portal':      return <HealthPage schoolYear={schoolYear} />;
+      case 'accounting-portal':  return <AccountingPage schoolYear={schoolYear} />;
+      case 'hr-portal':          return <HRPage />;
+      case 'maintenance-portal': return <FacilitiesPage />;
+      case 'accounts':           return <AccountManagementPage />;
+      case 'schedules':          return <SchedulePage setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
+      case 'sections':           return <SectionsPage schoolYear={schoolYear} />;
+      case 'students':           return <StudentsPage schoolYear={schoolYear} />;
+      case 'sf1':                return <SF1Report schoolYear={schoolYear} />;
+      case 'sf2':                return <SF2Report schoolYear={schoolYear} />;
+      case 'sf5':                return <SF5Report schoolYear={schoolYear} />;
+      case 'sf5-repo':           return <SF5Repository schoolYear={schoolYear} />;
+      case 'sf7':                return <SF7Report schoolYear={schoolYear} />;
+      case 'import':             return <ImportPage schoolYear={schoolYear} />;
+      case 'settings':           return <SystemSettingsPage />;
+      case 'certificate':        return <CertificateOfEnrollmentPage schoolYear={schoolYear} />;
+      // New SIMS modules
+      case 'examinations':       return <ExaminationsPage schoolYear={schoolYear} />;
+      case 'promotion':          return <PromotionPage schoolYear={schoolYear} />;
+      case 'document-requests':  return <DocumentRequestsPage />;
+      case 'announcements':      return <AnnouncementsPage schoolYear={schoolYear} userRole={userRole} />;
+      case 'calendar':           return <CalendarPage schoolYear={schoolYear} userRole={userRole} />;
+      case 'analytics':          return <AnalyticsPage schoolYear={schoolYear} />;
+      case 'library':            return <LibraryPage />;
+      case 'guidance':           return <GuidancePage />;
+      case 'health':             return <HealthPage schoolYear={schoolYear} />;
+      case 'accounting':         return <AccountingPage schoolYear={schoolYear} />;
+      case 'hr':                 return <HRPage />;
+      case 'facilities':         return <FacilitiesPage />;
+      default:                   return <Dashboard setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
     }
   };
 

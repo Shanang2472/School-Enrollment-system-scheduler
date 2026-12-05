@@ -184,7 +184,8 @@ function createAccount($data) {
         echo json_encode(['error' => 'Username and a password of at least 12 characters are required']);
         return;
     }
-    if (!in_array($role, ['TEACHER', 'STUDENT', 'ADVISER', 'PRINCIPAL'], true)) {
+    $validRoles = ['TEACHER','STUDENT','ADVISER','PRINCIPAL','REGISTRAR','PARENT','ACCOUNTING','LIBRARIAN','GUIDANCE','NURSE','HR','MAINTENANCE'];
+    if (!in_array($role, $validRoles, true)) {
         http_response_code(400);
         echo json_encode(['error' => 'Invalid portal role']);
         return;
@@ -197,6 +198,7 @@ function createAccount($data) {
 
     if ($role === 'TEACHER') $linkedEntityType = 'TEACHER';
     if ($role === 'STUDENT') $linkedEntityType = 'STUDENT';
+    if ($role === 'PARENT')  $linkedEntityType = 'PARENT';
 
     if ($linkedEntityType === 'TEACHER') {
         $check = $pdo->prepare("SELECT id FROM teachers WHERE id = ?");
@@ -228,6 +230,17 @@ function createAccount($data) {
             return;
         }
         throw $e;
+    }
+
+    // If PARENT role and a studentId provided, create the parent-student link
+    if ($role === 'PARENT' && !empty($data['linkedStudentId'])) {
+        $linkId = 'psl-' . uniqid();
+        try {
+            $pdo->prepare(
+                "INSERT IGNORE INTO parent_student_links (id, parentUserId, studentId, relationship)
+                 VALUES (?, ?, ?, ?)"
+            )->execute([$linkId, $id, $data['linkedStudentId'], $data['relationship'] ?? null]);
+        } catch (PDOException $ignored) {}
     }
 
     logAuditEvent('CREATE_ACCOUNT', 'USER', $id, ['role' => $role, 'linkedEntityId' => $linkedEntityId ?: null]);
