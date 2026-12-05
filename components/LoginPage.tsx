@@ -44,105 +44,143 @@ const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Subtle architectural grid */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-[0.07]"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, #94a3b8 1px, transparent 1px), linear-gradient(to bottom, #94a3b8 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-        }}
-      />
+    <main className="login-shell">
+      <section className="login-story" aria-label={`${systemName} introduction`}>
+        <div className="login-story-top">
+          <div className="login-brand-mark" aria-hidden="true">
+            {resolvedLogo ? (
+              <img src={resolvedLogo} alt="" />
+            ) : (
+              <span>{logoInitial}</span>
+            )}
+          </div>
+          <div className="login-brand-copy">
+            <span className="login-brand-name">{systemName}</span>
+            <span className="login-brand-tagline">{systemTagline}</span>
+          </div>
+          <span className="login-edition">INSTITUTIONAL PLATFORM / 01</span>
+        </div>
 
-      <div className="w-full max-w-sm relative z-10 animate-in fade-in">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-          {/* Header */}
-          <div className="px-6 pt-6 pb-5 border-b border-slate-800 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-base flex-shrink-0 overflow-hidden">
-              {resolvedLogo ? (
-                <img src={resolvedLogo} alt="Logo" className="w-full h-full object-cover" />
-              ) : (
-                logoInitial
-              )}
+        <div className="login-story-content">
+          <p className="login-eyebrow"><span /> ACADEMIC ENTERPRISE, REFINED</p>
+          <h1>A better view.<br /><em>Of what matters.</em></h1>
+          <p className="login-story-description">
+            Bring enrollment, academics, and school operations together in one considered workspace.
+          </p>
+
+          <div className="login-illustration" aria-hidden="true">
+            <div className="login-illustration-grid" />
+            <svg className="login-campus-art" viewBox="0 0 640 330" fill="none">
+              <path d="M42 286H598" stroke="#D6C08F" strokeOpacity=".52" />
+              <path d="M102 286V173L320 79L538 173V286" fill="#F4F3EE" fillOpacity=".06" stroke="#F4F3EE" strokeOpacity=".82" strokeWidth="2" />
+              <path d="M82 176L320 69L558 176" stroke="#D6C08F" strokeWidth="2" strokeLinejoin="round" />
+              <path d="M115 171H525M115 278H525" stroke="#F4F3EE" strokeOpacity=".58" />
+              <path d="M145 178V278M214 178V278M283 178V278M352 178V278M421 178V278M490 178V278" stroke="#D6C08F" strokeOpacity=".84" strokeWidth="3" />
+              <path d="M131 286V171M203 286V171M276 286V171M349 286V171M422 286V171M495 286V171" stroke="#F4F3EE" strokeOpacity=".18" />
+              <path d="M293 286V238C293 222.536 305.536 210 321 210C336.464 210 349 222.536 349 238V286" stroke="#D6C08F" strokeWidth="2" />
+              <path d="M306 286V239C306 230.716 312.716 224 321 224C329.284 224 336 230.716 336 239V286" stroke="#F4F3EE" strokeOpacity=".54" />
+              <path d="M297 69L320 46L343 69M308 48V35H332V48" stroke="#D6C08F" strokeWidth="2" strokeLinejoin="round" />
+              <path d="M77 286V194M563 286V194M67 194H91M551 194H575" stroke="#F4F3EE" strokeOpacity=".4" />
+              <circle cx="320" cy="137" r="16" stroke="#D6C08F" strokeOpacity=".86" strokeWidth="1.5" />
+              <path d="M320 125V149M308 137H332M311.5 128.5L328.5 145.5M328.5 128.5L311.5 145.5" stroke="#D6C08F" strokeOpacity=".78" strokeWidth="1" />
+              <path d="M55 301H585" stroke="#F4F3EE" strokeOpacity=".12" />
+            </svg>
+            <div className="login-art-caption">
+              <span className="login-art-caption-index">ACADEMIC OPERATIONS</span>
+              <span>One institution. One clear picture.</span>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-base font-bold text-white tracking-tight truncate">{systemName}</h1>
-              <p className="text-xs text-slate-400 truncate">{systemTagline}</p>
+            <div className="login-art-note">
+              <span className="login-art-note-icon" aria-hidden="true">✦</span>
+              <span><strong>Built around</strong><br />the work of learning.</span>
             </div>
           </div>
+        </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <div className="login-story-footer">
+          <span>DESIGNED FOR THE PEOPLE BEHIND EVERY CLASSROOM</span>
+          <span>EST. FOR EDUCATION</span>
+        </div>
+      </section>
+
+      <section className="login-panel" aria-label="Sign in">
+        <div className="login-panel-inner">
+          <div className="login-access-label">
+            <span className="login-access-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none">
+                <path d="M5.75 8.5V6.25a4.25 4.25 0 0 1 8.5 0V8.5M4.5 8.5h11v8h-11v-8Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="10" cy="12.25" r="1" fill="currentColor" />
+              </svg>
+            </span>
+            <span>SECURE PORTAL</span>
+          </div>
+
+          <div className="login-heading">
+            <p className="login-form-kicker">INSTITUTIONAL ACCESS</p>
+            <h2>Welcome back.</h2>
+            <p>Sign in with your school account to continue.</p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="login-form">
             {error && (
-              <div className="bg-rose-950/60 text-rose-300 text-xs px-3 py-2.5 rounded-md border border-rose-500/30 font-medium flex items-center gap-2">
-                <svg className="w-4 h-4 flex-shrink-0 text-rose-400" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              <div className="login-error" role="alert">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M10 6.5v4M10 13.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
                 <span>{error}</span>
               </div>
             )}
 
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                Username
-              </label>
+            <div className="login-field">
+              <label htmlFor="login-username">Username</label>
               <input
+                id="login-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-md outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-white text-sm font-medium placeholder-slate-600 transition-colors"
-                placeholder="Enter username"
+                placeholder="Enter your username"
+                autoComplete="username"
                 disabled={status !== 'idle'}
                 required
                 autoFocus
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                Password
-              </label>
+            <div className="login-field">
+              <label htmlFor="login-password">Password</label>
               <input
+                id="login-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-md outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-white text-sm font-medium placeholder-slate-600 transition-colors"
-                placeholder="••••••••"
+                placeholder="Enter your password"
+                autoComplete="current-password"
                 disabled={status !== 'idle'}
                 required
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={status !== 'idle'}
-              className={`w-full py-2.5 rounded-md font-semibold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 ${
-                status === 'success'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-blue-600 hover:bg-blue-500 text-white'
-              } disabled:opacity-70`}
-            >
-              {status === 'loading' && (
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              )}
+            <button type="submit" disabled={status !== 'idle'} className={`login-submit${status === 'success' ? ' is-success' : ''}`}>
+              {status === 'loading' && <span className="login-spinner" aria-hidden="true" />}
               <span>
-                {status === 'loading' ? 'Authenticating...' : status === 'success' ? 'Session Verified' : 'Sign In'}
+                {status === 'loading' ? 'Authenticating...' : status === 'success' ? 'Session verified' : 'Sign in to your account'}
               </span>
+              {status === 'idle' && <span className="login-submit-arrow" aria-hidden="true">→</span>}
             </button>
           </form>
 
-          {/* Footer */}
-          <div className="px-6 py-3 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
-            <span>DepEd SF5 &amp; SF7 Console</span>
-            <span className="flex items-center gap-1.5 text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              Secure Auth
-            </span>
+          <div className="login-assistance">
+            <span className="login-assistance-line" />
+            <p>Need access? <span>Contact your system administrator.</span></p>
           </div>
+
+          <footer className="login-panel-footer">
+            <span>© {new Date().getFullYear()} {systemName}</span>
+            <span className="login-system-status"><i /> SYSTEM OPERATIONAL</span>
+          </footer>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
 
