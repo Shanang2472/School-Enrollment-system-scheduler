@@ -53,7 +53,7 @@ function currentAuthenticatedUser() {
 
     $sessionId = hash('sha256', session_id());
     $stmt = $pdo->prepare(
-        "SELECT u.id, u.username, u.role, u.accountStatus
+        "SELECT u.id, u.username, u.role, u.accountStatus, u.linkedEntityType, u.linkedEntityId
          FROM user_sessions s
          JOIN users u ON u.id = s.userId
          WHERE s.id = ? AND s.userId = ? AND s.revokedAt IS NULL
@@ -82,6 +82,8 @@ function currentAuthenticatedUser() {
         'id' => $user['id'],
         'username' => $user['username'],
         'role' => $user['role'],
+        'linkedEntityType' => $user['linkedEntityType'] ?? null,
+        'linkedEntityId' => $user['linkedEntityId'] ?? null,
     ];
 
     return $_SESSION['user'];

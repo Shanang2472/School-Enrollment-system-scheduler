@@ -16,6 +16,10 @@ import ImportPage from './pages/ImportPage';
 import MasterClassListPage from './pages/MasterClassListPage';
 import TeachingLoadPage from './pages/TeachingLoadPage';
 import AcademicManagementPage from './pages/AcademicManagementPage';
+import GradebookPage from './pages/GradebookPage';
+import StudentPortalPage from './pages/StudentPortalPage';
+import TeacherPortalPage from './pages/TeacherPortalPage';
+import AccountManagementPage from './pages/AccountManagementPage';
 import SystemSettingsPage from './pages/SystemSettingsPage';
 import CertificateOfEnrollmentPage from './pages/CertificateOfEnrollmentPage';
 import LoginPage from './components/LoginPage';
@@ -26,6 +30,10 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string; section: st
   teachers:       { section: 'Registry',        title: 'Teachers Registry (SF7)',    subtitle: 'Personnel master file & teaching qualifications' },
   'teaching-load':{ section: 'Registry',        title: 'Teaching Load Matrix',       subtitle: 'Editable faculty assignment & specialization grid' },
   academics:      { section: 'Registry',      title: 'Academic Management',        subtitle: 'Curriculum, subject catalog and teacher assignments' },
+  grades:         { section: 'Academics',      title: 'Gradebook',                  subtitle: 'Assessment components, quarter grades and approval workflow' },
+  'student-portal': { section: 'Portal', title: 'Student Portal', subtitle: 'Student schedule, attendance, grades and enrollment records' },
+  'teacher-portal': { section: 'Portal', title: 'Teacher Portal', subtitle: 'Teaching schedule, assignments and advisory sections' },
+  accounts:       { section: 'Administration', title: 'Portal Accounts', subtitle: 'Create and manage student and teacher accounts' },
   schedules:      { section: 'Registry',        title: 'Class Schedules',            subtitle: 'AM/PM shift matrix, manual entries & teacher loads' },
   sections:       { section: 'Registry',        title: 'Sections & Advisories',      subtitle: 'Section registry, room allocation & SF5 draft assignment' },
   students:       { section: 'Enrollment',      title: 'Students Master Registry',   subtitle: 'Enrolled learners, drafts, retention & profiles' },
@@ -62,6 +70,8 @@ const App: React.FC = () => {
           setIsAuthenticated(true);
           setUserRole(session.user.role as UserRole);
           setCurrentUser(session.user);
+          if (session.user.role === 'STUDENT') setCurrentTab('student-portal');
+          if (session.user.role === 'TEACHER') setCurrentTab('teacher-portal');
         }
       } catch {
         setIsAuthenticated(false);
@@ -103,6 +113,8 @@ const App: React.FC = () => {
     setIsAuthenticated(true);
     setCurrentUser(user);
     setUserRole(user.role as UserRole);
+    if (user.role === 'STUDENT') setCurrentTab('student-portal');
+    if (user.role === 'TEACHER') setCurrentTab('teacher-portal');
   };
 
   const handleLogout = () => {
@@ -158,6 +170,10 @@ const App: React.FC = () => {
       case 'master-list':    return <MasterClassListPage schoolYear={schoolYear} />;
       case 'teaching-load':  return <TeachingLoadPage schoolYear={schoolYear} />;
       case 'academics':      return <AcademicManagementPage schoolYear={schoolYear} />;
+      case 'grades':         return <GradebookPage schoolYear={schoolYear} />;
+      case 'student-portal': return <StudentPortalPage schoolYear={schoolYear} />;
+      case 'teacher-portal': return <TeacherPortalPage schoolYear={schoolYear} />;
+      case 'accounts':       return <AccountManagementPage />;
       case 'schedules':      return <SchedulePage setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
       case 'sections':       return <SectionsPage schoolYear={schoolYear} />;
       case 'students':       return <StudentsPage schoolYear={schoolYear} />;

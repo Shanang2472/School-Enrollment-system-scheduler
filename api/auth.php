@@ -30,6 +30,14 @@ switch ($method) {
             resetPassword($data);
             break;
         }
+        if (($data['action'] ?? '') === 'create_account') {
+            createAccount($data);
+            break;
+        }
+        if (($data['action'] ?? '') === 'list_accounts') {
+            listAccounts();
+            break;
+        }
         login($data);
         break;
 
@@ -55,7 +63,8 @@ function login($data) {
     }
 
     $stmt = $pdo->prepare(
-        "SELECT id, username, password, role, accountStatus, failedLoginAttempts, lockedUntil
+        "SELECT id, username, password, role, accountStatus, linkedEntityType, linkedEntityId,
+                failedLoginAttempts, lockedUntil
          FROM users WHERE username = ? LIMIT 1"
     );
     $stmt->execute([$username]);
@@ -115,6 +124,8 @@ function login($data) {
         'id' => $user['id'],
         'username' => $user['username'],
         'role' => $user['role'],
+        'linkedEntityType' => $user['linkedEntityType'] ?? null,
+        'linkedEntityId' => $user['linkedEntityId'] ?? null,
     ];
 
     logAuditEvent('LOGIN', 'AUTH', $user['id'], ['username' => $user['username']]);
@@ -146,6 +157,81 @@ function logout() {
     session_destroy();
 
     echo json_encode(['success' => true]);
+}
+
+function listAccounts() {
+    global $pdo;
+    requireApiUser(['ADMIN']);
+    $stmt = $pdo->query(
+        "SELECT id, username, role, accountStatus, linkedEntityType, linkedEntityId, lastLoginAt
+         FROM users ORDER BY role, username"
+    );
+    echo json_encode(['accounts' => $stmt->fetchAll()]);
+}
+
+function createAccount($data) {
+    global $pdo;
+    requireApiUser(['ADMIN']);
+
+    $username = strtolower(trim((string)($data['username'] ?? '')));
+    $password = (string)($data['password'] ?? '');
+    $role = strtoupper(trim((string)($data['role'] ?? '')));
+    $linkedEntityId = trim((string)($data['linkedEntityId'] ?? ''));
+    $linkedEntityType = trim((string)($data['linkedEntityType'] ?? ''));
+
+    if ($username === '' || strlen($password) < 12) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Username and a password of at least 12 characters are required']);
+        return;
+    }
+    if (!in_array($role, ['TEACHER', 'STUDENT', 'ADVISER', 'PRINCIPAL'], true)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Invalid portal role']);
+        return;
+    }
+    if (in_array($role, ['TEACHER', 'STUDENT'], true) && $linkedEntityId === '') {
+        http_response_code(400);
+        echo json_encode(['error' => 'Select the linked teacher or student record']);
+        return;
+    }
+
+    if ($role === 'TEACHER') $linkedEntityType = 'TEACHER';
+    if ($role === 'STUDENT') $linkedEntityType = 'STUDENT';
+
+    if ($linkedEntityType === 'TEACHER') {
+        $check = $pdo->prepare("SELECT id FROM teachers WHERE id = ?");
+        $check->execute([$linkedEntityId]);
+    } elseif ($linkedEntityType === 'STUDENT') {
+        $check = $pdo->prepare("SELECT id FROM students WHERE id = ?");
+        $check->execute([$linkedEntityId]);
+    } else {
+        $check = null;
+    }
+    if ($check && !$check->fetch()) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Linked record not found']);
+        return;
+    }
+
+    $id = 'u-' . uniqid();
+    try {
+        $stmt = $pdo->prepare(
+            "INSERT INTO users
+             (id, username, password, role, accountStatus, linkedEntityType, linkedEntityId)
+             VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)"
+        );
+        $stmt->execute([$id, $username, password_hash($password, PASSWORD_DEFAULT), $role, $linkedEntityType ?: null, $linkedEntityId ?: null]);
+    } catch (PDOException $e) {
+        if ($e->getCode() === '23000') {
+            http_response_code(409);
+            echo json_encode(['error' => 'Username already exists']);
+            return;
+        }
+        throw $e;
+    }
+
+    logAuditEvent('CREATE_ACCOUNT', 'USER', $id, ['role' => $role, 'linkedEntityId' => $linkedEntityId ?: null]);
+    echo json_encode(['success' => true, 'id' => $id]);
 }
 
 function resetPassword($data) {

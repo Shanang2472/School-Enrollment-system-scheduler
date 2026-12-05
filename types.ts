@@ -2,7 +2,9 @@
 export enum UserRole {
   ADMIN = 'ADMIN',
   ADVISER = 'ADVISER',
-  PRINCIPAL = 'PRINCIPAL'
+  PRINCIPAL = 'PRINCIPAL',
+  TEACHER = 'TEACHER',
+  STUDENT = 'STUDENT'
 }
 
 export enum GradeLevel {
@@ -332,6 +334,39 @@ export interface SchoolRoom {
   building?: string | null;
   capacity?: number | null;
   isActive: boolean | number;
+}
+
+export interface GradeComponent {
+  id: string;
+  schoolYear: string;
+  sectionId: string;
+  subjectId: string;
+  quarter: number;
+  name: string;
+  maxScore: number;
+  weight: number;
+  sortOrder: number;
+}
+
+export interface StudentGrade {
+  id: string;
+  studentId: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  gender?: string;
+  componentScores: Record<string, number | ''>;
+  quarterGrade: number | null;
+  remarks?: string | null;
+}
+
+export interface GradePeriodLock {
+  id: string;
+  status: 'OPEN' | 'LOCKED' | 'APPROVED';
+  lockedBy?: string | null;
+  lockedAt?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
 }
 
 // DepEd K-12 Subject Curriculum

@@ -61,6 +61,26 @@ export const db = {
     return response.settings || [];
   },
 
+  getPortalData: async (schoolYear: string): Promise<any> => {
+    const params = new URLSearchParams({ schoolYear });
+    return apiRequest(`/portal.php?${params.toString()}`);
+  },
+
+  listAccounts: async (): Promise<any[]> => {
+    const response = await apiRequest('/auth.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'list_accounts' }),
+    });
+    return response.accounts || [];
+  },
+
+  createPortalAccount: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/auth.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'create_account', ...payload }),
+    });
+  },
+
   getAcademicData: async (schoolYear: string, gradeLevel?: string): Promise<any> => {
     const params = new URLSearchParams({ schoolYear });
     if (gradeLevel) params.set('gradeLevel', gradeLevel);
@@ -69,6 +89,18 @@ export const db = {
 
   saveAcademicRecord: async (payload: Record<string, unknown>): Promise<any> => {
     return apiRequest('/academic.php', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getGrades: async (schoolYear: string, sectionId: string, subjectId: string, quarter: number): Promise<any> => {
+    const params = new URLSearchParams({ schoolYear, sectionId, subjectId, quarter: String(quarter) });
+    return apiRequest(`/grades.php?${params.toString()}`);
+  },
+
+  saveGradeRecord: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/grades.php', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

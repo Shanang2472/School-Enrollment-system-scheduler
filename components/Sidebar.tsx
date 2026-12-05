@@ -17,6 +17,24 @@ interface SidebarProps {
 
 export const NAV_GROUPS = [
   {
+    label: 'Portal',
+    roles: ['STUDENT', 'TEACHER', 'ADVISER', 'PRINCIPAL', 'ADMIN'],
+    items: [
+      {
+        id: 'student-portal',
+        label: 'My Student Portal',
+        roles: ['STUDENT'],
+        icon: (<svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0v7m-5-9v5c0 1.657 2.239 3 5 3s5-1.343 5-3v-5" /></svg>),
+      },
+      {
+        id: 'teacher-portal',
+        label: 'My Teacher Portal',
+        roles: ['TEACHER'],
+        icon: (<svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>),
+      },
+    ],
+  },
+  {
     label: 'Overview',
     items: [
       {
@@ -66,6 +84,15 @@ export const NAV_GROUPS = [
         icon: (
           <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        ),
+      },
+      {
+        id: 'grades',
+        label: 'Gradebook',
+        icon: (
+          <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6m-6 4h6" />
           </svg>
         ),
       },
@@ -179,6 +206,16 @@ export const NAV_GROUPS = [
           </svg>
         ),
       },
+      {
+        id: 'accounts',
+        label: 'Portal Accounts',
+        roles: ['ADMIN'],
+        icon: (
+          <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        ),
+      },
     ],
   },
 ];
@@ -186,6 +223,7 @@ export const NAV_GROUPS = [
 const Sidebar: React.FC<SidebarProps> = ({
   currentTab,
   setCurrentTab,
+  userRole,
   onLogout,
   systemName = 'SchoolSync',
   systemLogo,
@@ -325,7 +363,15 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Links */}
         <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-3">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS
+            .filter((group: any) => {
+              if (userRole === 'STUDENT' || userRole === 'TEACHER') {
+                return group.roles?.includes(userRole);
+              }
+              if (!group.roles) return true;
+              return group.roles.includes(userRole);
+            })
+            .map((group) => (
             <div key={group.label}>
               {!isCollapsed ? (
                 <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-2 pb-1">
@@ -335,7 +381,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                 <div className="border-t border-slate-800 my-1.5 mx-1" title={group.label} />
               )}
               <div className="space-y-0.5">
-                {group.items.map((item) => {
+                {group.items
+                  .filter((item: any) => !item.roles || item.roles.includes(userRole))
+                  .map((item) => {
                   const isActive = currentTab === item.id;
                   return (
                     <button
