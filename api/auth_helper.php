@@ -1,50 +1,65 @@
 <?php
+// =============================================================================
+// auth_helper.php — session management, auth guards, audit logging
+// =============================================================================
+
+if (!defined('DB_HOST')) {
+    require_once __DIR__ . '/bootstrap.php';
+}
 require_once __DIR__ . '/db.php';
 
 $sessionLifetimeSeconds = 8 * 60 * 60;
+
 ini_set('session.cookie_httponly', '1');
-ini_set('session.cookie_samesite', 'Lax');
-ini_set('session.cookie_secure', !empty($_SERVER['HTTPS']) ? '1' : '0');
-ini_set('session.gc_maxlifetime', (string)$sessionLifetimeSeconds);
+ini_set('session.cookie_samesite', 'Strict');
+ini_set('session.cookie_secure',   !empty($_SERVER['HTTPS']) ? '1' : '0');
+ini_set('session.gc_maxlifetime',  (string) $sessionLifetimeSeconds);
+ini_set('session.use_strict_mode', '1');
+
 session_name('SAIS_SESSION');
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start([
         'cookie_httponly' => true,
-        'cookie_samesite' => 'Lax',
+        'cookie_samesite' => 'Strict',
         'use_strict_mode' => true,
     ]);
 }
 
-function clientIpAddress() {
-    return substr((string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, 45);
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function clientIpAddress(): string {
+    // Trust only REMOTE_ADDR; never trust X-Forwarded-For without a trusted proxy.
+    return substr((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, 45);
 }
 
-function logAuditEvent($action, $entityType = null, $entityId = null, $details = null) {
+function logAuditEvent(
+    string  $action,
+    ?string $entityType = null,
+    ?string $entityId   = null,
+    mixed   $details    = null
+): void {
     global $pdo;
 
-    $userId = $_SESSION['user']['id'] ?? null;
+    $userId   = $_SESSION['user']['id']       ?? null;
     $username = $_SESSION['user']['username'] ?? null;
 
-    $stmt = $pdo->prepare(
-        "INSERT INTO audit_logs
-         (userId, username, action, entityType, entityId, details, ipAddress, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NOW())"
-    );
-
-    $detailsJson = is_string($details) ? $details : json_encode($details);
-    $stmt->execute([
-        $userId,
-        $username,
-        $action,
-        $entityType,
-        $entityId,
-        $detailsJson,
-        clientIpAddress(),
-    ]);
+    try {
+        $stmt = $pdo->prepare(
+            "INSERT INTO audit_logs
+             (userId, username, action, entityType, entityId, details, ipAddress, createdAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NOW())"
+        );
+        $detailsJson = is_string($details) ? $details : json_encode($details);
+        $stmt->execute([$userId, $username, $action, $entityType, $entityId, $detailsJson, clientIpAddress()]);
+    } catch (Throwable $e) {
+        error_log('audit_log write failed: ' . $e->getMessage());
+    }
 }
 
-function currentAuthenticatedUser() {
+// ── Session validation ────────────────────────────────────────────────────────
+
+function currentAuthenticatedUser(): ?array {
     global $pdo;
 
     if (empty($_SESSION['user']['id'])) {
@@ -52,11 +67,14 @@ function currentAuthenticatedUser() {
     }
 
     $sessionId = hash('sha256', session_id());
+
     $stmt = $pdo->prepare(
         "SELECT u.id, u.username, u.role, u.accountStatus, u.linkedEntityType, u.linkedEntityId
          FROM user_sessions s
          JOIN users u ON u.id = s.userId
-         WHERE s.id = ? AND s.userId = ? AND s.revokedAt IS NULL
+         WHERE s.id = ?
+           AND s.userId = ?
+           AND s.revokedAt IS NULL
            AND s.expiresAt > NOW()
          LIMIT 1"
     );
@@ -64,32 +82,26 @@ function currentAuthenticatedUser() {
     $user = $stmt->fetch();
 
     if (!$user || $user['accountStatus'] !== 'ACTIVE') {
-        $_SESSION = [];
-        if (ini_get('session.use_cookies')) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
-        }
-        session_destroy();
+        _destroySession();
         return null;
     }
 
-    $update = $pdo->prepare(
-        "UPDATE user_sessions SET lastActivityAt = NOW() WHERE id = ?"
-    );
-    $update->execute([$sessionId]);
+    // Slide the last-activity timestamp.
+    $pdo->prepare("UPDATE user_sessions SET lastActivityAt = NOW() WHERE id = ?")
+        ->execute([$sessionId]);
 
     $_SESSION['user'] = [
-        'id' => $user['id'],
-        'username' => $user['username'],
-        'role' => $user['role'],
+        'id'               => $user['id'],
+        'username'         => $user['username'],
+        'role'             => $user['role'],
         'linkedEntityType' => $user['linkedEntityType'] ?? null,
-        'linkedEntityId' => $user['linkedEntityId'] ?? null,
+        'linkedEntityId'   => $user['linkedEntityId']   ?? null,
     ];
 
     return $_SESSION['user'];
 }
 
-function requireApiUser($allowedRoles = null) {
+function requireApiUser(?array $allowedRoles = null): array {
     $user = currentAuthenticatedUser();
 
     if (!$user) {
@@ -99,7 +111,7 @@ function requireApiUser($allowedRoles = null) {
         exit();
     }
 
-    if (is_array($allowedRoles) && !in_array($user['role'], $allowedRoles, true)) {
+    if ($allowedRoles !== null && !in_array($user['role'], $allowedRoles, true)) {
         http_response_code(403);
         header('Content-Type: application/json');
         echo json_encode(['error' => 'Permission denied']);
@@ -109,3 +121,15 @@ function requireApiUser($allowedRoles = null) {
     return $user;
 }
 
+function _destroySession(): void {
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(
+            session_name(), '', time() - 42000,
+            $params['path'], $params['domain'],
+            $params['secure'], $params['httponly']
+        );
+    }
+    session_destroy();
+}

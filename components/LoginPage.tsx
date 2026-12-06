@@ -3,6 +3,7 @@ import { db } from '../db';
 
 interface LoginPageProps {
   onLogin: (user: { id: string; username: string; role: string }) => void;
+  onBack?: () => void;
   systemName?: string;
   systemTagline?: string;
   systemLogo?: string;
@@ -10,6 +11,7 @@ interface LoginPageProps {
 
 const LoginPage: React.FC<LoginPageProps> = ({
   onLogin,
+  onBack,
   systemName = 'SchoolSync',
   systemTagline = 'Enterprise Management Suite',
   systemLogo,
@@ -104,6 +106,11 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
       <section className="login-panel" aria-label="Sign in">
         <div className="login-panel-inner">
+          {onBack && (
+            <button type="button" className="login-back-link" onClick={onBack}>
+              <span aria-hidden="true">←</span> Back to platform overview
+            </button>
+          )}
           <div className="login-access-label">
             <span className="login-access-icon" aria-hidden="true">
               <svg viewBox="0 0 20 20" fill="none">

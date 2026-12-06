@@ -37,6 +37,8 @@ import AnnouncementsPage from './pages/AnnouncementsPage';
 import CalendarPage from './pages/CalendarPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import HRPage from './pages/HRPage';
+import LandingPage from './components/LandingPage';
+import SecurityCompliancePage from './pages/SecurityCompliancePage';
 
 const PAGE_TITLES: Record<string, { title: string; subtitle: string; section: string }> = {
   dashboard:            { section: 'Overview',              title: 'Operational Dashboard',       subtitle: 'Real-time enrollment, capacity & staffing telemetry' },
@@ -77,11 +79,13 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string; section: st
   health:               { section: 'Support Services',      title: 'Health & Clinic',              subtitle: 'Student health records, screenings, and SF8 data' },
   accounting:           { section: 'Support Services',      title: 'Accounting',                   subtitle: 'Fee types, billing, payment posting, and collection reports' },
   hr:                   { section: 'Support Services',      title: 'HR / Personnel',               subtitle: 'Personnel management, leave records, and profiles' },
+  'security':           { section: 'Administration',        title: 'Security & Compliance',       subtitle: 'Audit logs, session monitor, incidents, MFA, and privacy governance' },
   facilities:           { section: 'Support Services',      title: 'Facilities & Assets',          subtitle: 'Classrooms, assets inventory, and maintenance requests' },
 };
 
 const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [showLogin, setShowLogin] = useState(false);
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [userRole, setUserRole] = useState<UserRole>(UserRole.ADMIN);
   const [isLoading, setIsLoading] = useState(true);
@@ -201,9 +205,21 @@ const App: React.FC = () => {
   }
 
   if (!isAuthenticated) {
+    if (!showLogin) {
+      return (
+        <LandingPage
+          systemName={systemName}
+          systemTagline={systemTagline}
+          systemLogo={systemLogo}
+          onAccessPortal={() => setShowLogin(true)}
+        />
+      );
+    }
+
     return (
       <LoginPage
         onLogin={handleLogin}
+        onBack={() => setShowLogin(false)}
         systemName={systemName}
         systemTagline={systemTagline}
         systemLogo={systemLogo}
@@ -220,7 +236,7 @@ const App: React.FC = () => {
       case 'academics':          return <AcademicManagementPage schoolYear={schoolYear} />;
       case 'grades':             return <GradebookPage schoolYear={schoolYear} />;
       case 'student-portal':     return <StudentPortalPage schoolYear={schoolYear} />;
-      case 'teacher-portal':     return <TeacherPortalPage schoolYear={schoolYear} />;
+      case 'teacher-portal':     return <TeacherPortalPage schoolYear={schoolYear} userId={currentUser?.id || ''} />;
       case 'parent-portal':      return <ParentPortalPage schoolYear={schoolYear} />;
       case 'library-portal':     return <LibraryPage />;
       case 'guidance-portal':    return <GuidancePage />;
@@ -253,6 +269,7 @@ const App: React.FC = () => {
       case 'accounting':         return <AccountingPage schoolYear={schoolYear} />;
       case 'hr':                 return <HRPage />;
       case 'facilities':         return <FacilitiesPage />;
+      case 'security':           return <SecurityCompliancePage />;
       default:                   return <Dashboard setCurrentTab={setCurrentTab} schoolYear={schoolYear} />;
     }
   };

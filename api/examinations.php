@@ -1,13 +1,8 @@
-<?php
+﻿<?php
+require_once __DIR__ . '/bootstrap.php';
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit(0); }
-
-require_once 'db.php';
-require_once 'auth_helper.php';
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/auth_helper.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $user   = requireApiUser(['ADMIN','PRINCIPAL','ADVISER','TEACHER']);
@@ -69,6 +64,8 @@ try {
                 exit;
             }
             $id = trim((string)($data['id'] ?? '')) ?: ('ex-' . uniqid());
+            $sectionId = trim((string)($data['sectionId'] ?? ''));
+            if ($sectionId === '') $sectionId = null;
             $pdo->prepare(
                 "INSERT INTO examinations (id, schoolYear, gradeLevel, sectionId, subjectId, quarter, examType, title, examDate, duration, totalItems, totalPoints, instructions, createdBy, isPublished)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -79,7 +76,7 @@ try {
                    isPublished=VALUES(isPublished)"
             )->execute([
                 $id, $schoolYear, $gradeLevel,
-                $data['sectionId'] ?? null, $subjectId, $quarter,
+                $sectionId, $subjectId, $quarter,
                 $data['examType'] ?? 'PERIODICAL',
                 $title,
                 $data['examDate'] ?? null,
@@ -140,15 +137,35 @@ try {
 
     // ── DELETE ────────────────────────────────────────────────────────────────
     if ($method === 'DELETE') {
-        requireApiUser(['ADMIN','PRINCIPAL']);
+        if (!in_array($user['role'], ['ADMIN','PRINCIPAL','TEACHER'], true)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'You are not allowed to delete examinations']);
+            exit;
+        }
         $id = trim((string)($_GET['id'] ?? ''));
         if (!$id) { http_response_code(400); echo json_encode(['error' => 'id required']); exit; }
+        $examStmt = $pdo->prepare("SELECT createdBy FROM examinations WHERE id = ?");
+        $examStmt->execute([$id]);
+        $exam = $examStmt->fetch();
+        if (!$exam) { http_response_code(404); echo json_encode(['error' => 'Exam not found']); exit; }
+        if ($user['role'] === 'TEACHER' && (string)$exam['createdBy'] !== (string)$user['id']) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Teachers may only delete examinations they created']);
+            exit;
+        }
         // Only delete if no results exist
         $count = $pdo->prepare("SELECT COUNT(*) FROM exam_results WHERE examinationId = ?");
         $count->execute([$id]);
         if ((int)$count->fetchColumn() > 0) {
             http_response_code(409);
             echo json_encode(['error' => 'Cannot delete an exam that has recorded results']);
+            exit;
+        }
+        $submissionCount = $pdo->prepare("SELECT COUNT(*) FROM exam_submissions WHERE examinationId = ?");
+        $submissionCount->execute([$id]);
+        if ((int)$submissionCount->fetchColumn() > 0) {
+            http_response_code(409);
+            echo json_encode(['error' => 'Cannot delete an exam that has online submissions']);
             exit;
         }
         $pdo->prepare("DELETE FROM examinations WHERE id = ?")->execute([$id]);

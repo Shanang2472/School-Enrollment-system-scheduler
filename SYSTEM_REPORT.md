@@ -375,7 +375,7 @@ The generation prompt requests:
 
 The current model configured is `gemini-2.5-flash`.
 
-The Gemini key is read from `.env.local` or a process environment variable. It is not intended to be built into the frontend.
+The Gemini key is read from `.env.local` outside the web document root or a process environment variable. It is not built into the frontend.
 
 ### AI generation limitations
 
@@ -996,7 +996,7 @@ These files appear to be working/reference data and may contain personal or sens
 5. Configure `api/db.php` if database credentials differ.
 6. Run `npm install`.
 7. Start MySQL and Apache.
-8. Create `.env.local` with `GEMINI_API_KEY=<your key>`.
+8. Create `.env.local` outside the web document root with `GEMINI_API_KEY=<your key>` (for the default XAMPP setup, use `C:\xampp\.env.local`).
 9. Run `npm run dev`.
 10. Open the Vite development server, generally on port 3000.
 

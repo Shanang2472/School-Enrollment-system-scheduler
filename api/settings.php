@@ -1,15 +1,8 @@
-<?php
+﻿<?php
+require_once __DIR__ . '/bootstrap.php';
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    exit(0);
-}
-
-require_once 'db.php';
-require_once 'auth_helper.php';
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/auth_helper.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'GET') {
@@ -87,10 +80,17 @@ try {
                     mkdir($uploadDir, 0755, true);
                 }
 
-                // Generate unique filename
-                $fileExtension = pathinfo($fileName, PATHINFO_EXTENSION);
-                $uniqueFileName = uniqid('logo_') . '.' . $fileExtension;
-                $filePath = $uploadDir . $uniqueFileName;
+                // Generate a fully random filename — never use the client-supplied name.
+                // Map MIME type to a canonical safe extension.
+                $mimeExtMap = [
+                    'image/jpeg' => 'jpg',
+                    'image/png'  => 'png',
+                    'image/gif'  => 'gif',
+                    'image/webp' => 'webp',
+                ];
+                $safeExtension  = $mimeExtMap[$fileType];
+                $uniqueFileName = bin2hex(random_bytes(16)) . '.' . $safeExtension;
+                $filePath       = $uploadDir . $uniqueFileName;
 
                 // Move uploaded file
                 if (move_uploaded_file($fileTmpName, $filePath)) {
@@ -208,6 +208,7 @@ try {
     }
 } catch (Exception $e) {
     http_response_code(500);
-    echo json_encode(['error' => 'Server error: ' . $e->getMessage()]);
+    error_log('settings.php error: ' . $e->getMessage());
+    echo json_encode(['error' => 'An internal server error occurred']);
 }
 ?>

@@ -729,6 +729,10 @@ export const db = {
     return apiRequest('/examinations.php', { method: 'POST', body: JSON.stringify({ action: 'save_exam', ...payload }) });
   },
 
+  deleteExamination: async (examId: string): Promise<any> => {
+    return apiRequest(`/examinations.php?id=${encodeURIComponent(examId)}`, { method: 'DELETE' });
+  },
+
   saveExamResults: async (payload: Record<string, unknown>): Promise<any> => {
     return apiRequest('/examinations.php', { method: 'POST', body: JSON.stringify({ action: 'save_results', ...payload }) });
   },
@@ -797,6 +801,232 @@ export const db = {
     try {
       return await apiRequest(`/portal.php?schoolYear=${encodeURIComponent(schoolYear)}`);
     } catch { return null; }
+  },
+
+  // ── Auth extras ───────────────────────────────────────────────────────────
+  loginWithMfa: async (username: string, password: string, totpCode: string): Promise<any> => {
+    return apiRequest('/auth.php', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, totpCode }),
+    });
+  },
+
+  changeOwnPassword: async (currentPassword: string, newPassword: string): Promise<any> => {
+    return apiRequest('/auth.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'change_own_password', currentPassword, newPassword }),
+    });
+  },
+
+  updateAccount: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/auth.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'update_account', ...payload }),
+    });
+  },
+
+  // ── Security & Compliance ─────────────────────────────────────────────────
+  getSecurityOverview: async (): Promise<any> => {
+    try { return await apiRequest('/security.php?action=security_overview'); } catch { return null; }
+  },
+
+  getAuditLogs: async (params: {
+    limit?: number; offset?: number; search?: string;
+    entityType?: string; from?: string; to?: string;
+  } = {}): Promise<{ logs: any[]; total: number }> => {
+    try {
+      const qs = new URLSearchParams({ action: 'audit_logs' });
+      if (params.limit)      qs.set('limit',      String(params.limit));
+      if (params.offset)     qs.set('offset',     String(params.offset));
+      if (params.search)     qs.set('search',     params.search);
+      if (params.entityType) qs.set('entityType', params.entityType);
+      if (params.from)       qs.set('from',       params.from);
+      if (params.to)         qs.set('to',         params.to);
+      return await apiRequest(`/security.php?${qs.toString()}`);
+    } catch { return { logs: [], total: 0 }; }
+  },
+
+  getActiveSessions: async (): Promise<any[]> => {
+    try {
+      const r = await apiRequest('/security.php?action=sessions');
+      return r.sessions || [];
+    } catch { return []; }
+  },
+
+  revokeSession: async (sessionId: string): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'revoke_session', sessionId }),
+    });
+  },
+
+  getLoginEvents: async (limit = 100, offset = 0): Promise<any[]> => {
+    try {
+      const r = await apiRequest(`/security.php?action=login_events&limit=${limit}&offset=${offset}`);
+      return r.events || [];
+    } catch { return []; }
+  },
+
+  getAccountReview: async (): Promise<any[]> => {
+    try {
+      const r = await apiRequest('/security.php?action=account_review');
+      return r.accounts || [];
+    } catch { return []; }
+  },
+
+  getDataAccessHistory: async (entityType?: string, limit = 100, offset = 0): Promise<any[]> => {
+    try {
+      const qs = new URLSearchParams({ action: 'data_access', limit: String(limit), offset: String(offset) });
+      if (entityType) qs.set('entityType', entityType);
+      const r = await apiRequest(`/security.php?${qs.toString()}`);
+      return r.records || [];
+    } catch { return []; }
+  },
+
+  getIncidents: async (): Promise<any[]> => {
+    try {
+      const r = await apiRequest('/security.php?action=list_incidents');
+      return r.incidents || [];
+    } catch { return []; }
+  },
+
+  createIncident: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'create_incident', ...payload }),
+    });
+  },
+
+  updateIncident: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'update_incident', ...payload }),
+    });
+  },
+
+  getBackupRecords: async (): Promise<any[]> => {
+    try {
+      const r = await apiRequest('/security.php?action=backup_status');
+      return r.backups || [];
+    } catch { return []; }
+  },
+
+  recordBackup: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'record_backup', ...payload }),
+    });
+  },
+
+  generateMfaSecret: async (): Promise<{ secret: string; otpauthUrl: string }> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'mfa_generate_secret' }),
+    });
+  },
+
+  verifyAndEnableMfa: async (code: string): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'mfa_verify_and_enable', code }),
+    });
+  },
+
+  disableMfa: async (userId?: string): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'mfa_disable', userId }),
+    });
+  },
+
+  getPrivacySettings: async (): Promise<Record<string, string>> => {
+    try {
+      const r = await apiRequest('/security.php?action=privacy_settings');
+      return r.settings || {};
+    } catch { return {}; }
+  },
+
+  savePrivacySettings: async (payload: Record<string, string>): Promise<any> => {
+    return apiRequest('/security.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'privacy_settings', ...payload }),
+    });
+  },
+
+  // ── Exam Questionnaire ────────────────────────────────────────────────────
+
+  /** Staff: get all questions for an exam (full data with answers) */
+  getExamQuestions: async (examId: string): Promise<any[]> => {
+    try {
+      return await apiRequest(`/exam_questionnaire.php?resource=questions&examId=${encodeURIComponent(examId)}`);
+    } catch { return []; }
+  },
+
+  /** Student: get questions (stripped of answers) + own saved answers + submission status */
+  getStudentExamSession: async (examId: string): Promise<any> => {
+    return apiRequest(`/exam_questionnaire.php?resource=questions&examId=${encodeURIComponent(examId)}`);
+  },
+
+  /** Student: list all published/open exams for the logged-in student */
+  getStudentExams: async (schoolYear: string): Promise<any[]> => {
+    return apiRequest(`/exam_questionnaire.php?resource=student_exams&schoolYear=${encodeURIComponent(schoolYear)}`);
+  },
+
+  /** Student: view own results after submission */
+  getStudentExamResults: async (examId: string): Promise<any> => {
+    return apiRequest(`/exam_questionnaire.php?resource=my_results&examId=${encodeURIComponent(examId)}`);
+  },
+
+  /** Staff: view all submissions for an exam */
+  getExamSubmissions: async (examId: string): Promise<any[]> => {
+    try {
+      return await apiRequest(`/exam_questionnaire.php?resource=submissions&examId=${encodeURIComponent(examId)}`);
+    } catch { return []; }
+  },
+
+  /** Staff: create or update a question */
+  saveExamQuestion: async (payload: Record<string, unknown>): Promise<any> => {
+    return apiRequest('/exam_questionnaire.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'save_question', ...payload }),
+    });
+  },
+
+  /** Staff: reorder questions */
+  reorderExamQuestions: async (items: { id: string; sortOrder: number }[]): Promise<any> => {
+    return apiRequest('/exam_questionnaire.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'reorder_questions', items }),
+    });
+  },
+
+  /** Staff: delete a question */
+  deleteExamQuestion: async (questionId: string): Promise<any> => {
+    return apiRequest(`/exam_questionnaire.php?questionId=${encodeURIComponent(questionId)}`, { method: 'DELETE' });
+  },
+
+  /** Student: auto-save or final submit answers */
+  submitExamAnswers: async (examId: string, answers: Record<string, string>, isFinal: boolean): Promise<any> => {
+    return apiRequest('/exam_questionnaire.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'submit_answers', examinationId: examId, answers, isFinal }),
+    });
+  },
+
+  /** Staff: manually grade an essay answer */
+  gradeEssayAnswer: async (answerId: string, pointsEarned: number): Promise<any> => {
+    return apiRequest('/exam_questionnaire.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'grade_essay', answerId, pointsEarned }),
+    });
+  },
+
+  /** Staff: set open/close datetime window on an exam */
+  updateExamWindow: async (examinationId: string, openAt: string | null, closeAt: string | null): Promise<any> => {
+    return apiRequest('/exam_questionnaire.php', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'update_exam_window', examinationId, openAt, closeAt }),
+    });
   },
 };
 
